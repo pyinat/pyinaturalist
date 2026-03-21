@@ -2389,6 +2389,7 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "attrs" },
+    { name = "cattrs" },
     { name = "keyring" },
     { name = "platformdirs", version = "4.12.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "platformdirs", version = "4.16.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -2442,6 +2443,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "attrs", specifier = ">=21.2" },
+    { name = "cattrs", specifier = ">=23.1" },
     { name = "filelock", marker = "extra == 'all'", specifier = ">2.0" },
     { name = "keyring", specifier = ">=22.3" },
     { name = "platformdirs", specifier = ">=2.6" },
