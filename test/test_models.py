@@ -97,6 +97,25 @@ def test_to_dict():
     assert obs_dict['user']['login'] == j_observation_1['user']['login']
 
 
+def test_to_dict__nested_models():
+    """Nested model objects (including in lists) should have stripped keys and round-trip"""
+    obs = Observation.from_json(j_observation_1)
+    # Access lazy properties so nested values are converted to model objects
+    assert obs.taxon is not None
+    assert obs.identifications
+
+    obs_dict = obs.to_dict()
+    assert not any(k.startswith('_') for k in obs_dict['taxon'])
+    assert not any(k.startswith('_') for k in obs_dict['identifications'][0])
+    assert obs_dict['taxon']['id'] == j_observation_1['taxon']['id']
+    assert obs_dict['identifications'][0]['user']['id'] == obs.identifications[0].user.id
+
+    obs_2 = Observation.from_json(obs_dict)
+    assert obs_2.taxon.id == obs.taxon.id
+    assert obs_2.identifications[0].user.id == obs.identifications[0].user.id
+    assert obs_2.identifications[0].taxon.id == obs.identifications[0].taxon.id
+
+
 def test_to_dict__specific_keys():
     keys = ['id', 'created_at', 'taxon']
     obs_dict = Observation.from_json(j_observation_1).to_dict(keys=['id', 'created_at', 'taxon'])

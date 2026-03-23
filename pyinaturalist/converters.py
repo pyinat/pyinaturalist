@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import IO, Any
 from warnings import catch_warnings, simplefilter
 
+import ciso8601
 from dateutil.parser import UnknownTimezoneWarning
 from dateutil.parser import parse as parse_date
 from dateutil.tz import tzlocal
@@ -25,6 +26,12 @@ from pyinaturalist.constants import (
     JsonResponse,
     ResponseResult,
 )
+
+# Optionally use ultrajson instead of stdlib json, if available
+try:
+    import ujson as fast_json  # noqa: F401
+except ImportError:
+    import json as fast_json  # type: ignore  # noqa: F401
 
 GENERIC_TIME_FIELDS = ('created_at', 'last_post_at', 'updated_at')
 OBSERVATION_TIME_FIELDS = (
@@ -82,7 +89,7 @@ def convert_histogram(result: JsonResponse) -> HistogramResponse:
     if interval in ['month_of_year', 'week_of_year']:
         return {int(k): v for k, v in data.items()}
     else:
-        return {parse_date(k): v for k, v in data.items()}
+        return {_parse_iso_datetime(k): v for k, v in data.items()}
 
 
 def get_histogram_interval(result: JsonResponse) -> str:
@@ -101,6 +108,17 @@ def get_histogram_interval(result: JsonResponse) -> str:
 # --------------------
 
 
+def _parse_iso_datetime(value: str) -> datetime:
+    """Parse an ISO 8601 string into a datetime, trying the much faster ``ciso8601`` first and
+    falling back to ``dateutil`` for non-ISO-8601 formats. Raises if the value can't be parsed
+    by either.
+    """
+    try:
+        return ciso8601.parse_datetime(value)
+    except (ValueError, TypeError):
+        return parse_date(value)
+
+
 def convert_isoformat(value: date | datetime | str) -> str:
     """Convert a date, datetime, or timestamps to a string in ISO 8601 format.
     If it's a datetime and doesn't already have tzinfo, set it to the system's local timezone.
@@ -109,7 +127,7 @@ def convert_isoformat(value: date | datetime | str) -> str:
         :py:exc:`dateutil.parser._parser.ParserError` if a date/datetime format is invalid
     """
     if isinstance(value, str):
-        value = parse_date(value)
+        value = _parse_iso_datetime(value)
     if isinstance(value, datetime) and not value.tzinfo:
         value = value.replace(tzinfo=tzlocal())
     return value.isoformat()
@@ -297,8 +315,15 @@ def try_datetime(timestamp: Any, **kwargs) -> datetime | None:
     if not timestamp or not str(timestamp).strip():
         return None
 
+    # Try ciso8601 first (10-60x faster than dateutil for ISO 8601 strings)
+    if not kwargs:
+        try:
+            return ciso8601.parse_datetime(timestamp)
+        except (ValueError, TypeError):
+            pass
+
     try:
-        # Suppress UnknownTimezoneWarning
+        # Suppress UnknownTimezoneWarning; also handles non-ISO 8601 formats
         with catch_warnings():
             simplefilter('ignore', category=UnknownTimezoneWarning)
             return parse_date(timestamp, **kwargs)
