@@ -1005,7 +1005,7 @@ def test_taxon__converters():
 def test_taxon__empty():
     taxon = Taxon()
     assert taxon.preferred_common_name == ''
-    assert taxon.iconic_taxon_name == 'Unknown'
+    assert taxon.iconic_taxon_name == 'unknown'
     assert taxon.ancestors == []
     assert taxon.children == []
     assert taxon.taxon_photos == []
