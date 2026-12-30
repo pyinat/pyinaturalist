@@ -28,6 +28,11 @@ from pyinaturalist.models import T
 _logger = getLogger(__name__)
 
 
+def _as_json(response: Response | JsonResponse) -> JsonResponse:
+    """Convert a response object to JSON, if it isn't already"""
+    return response.json() if isinstance(response, Response) else response
+
+
 # TODO: Add per-endpoint 'max_per_page' parameter to use with Paginator.all()
 class Paginator(Iterable, AsyncIterable, Generic[T]):
     """Class to handle pagination of API requests, with async support
@@ -119,9 +124,7 @@ class Paginator(Iterable, AsyncIterable, Generic[T]):
         """
         if self.total_results is None:
             kwargs = {**self.request_kwargs, 'per_page': 0}
-            response = self.request_function(*self.request_args, **kwargs)
-            if isinstance(response, Response):
-                response = response.json()
+            response = _as_json(self.request_function(*self.request_args, **kwargs))
             self.total_results = int(response['total_results'])
         return self.total_results
 
@@ -138,14 +141,13 @@ class Paginator(Iterable, AsyncIterable, Generic[T]):
         if self.total_limit and self.results_fetched + self.per_page > self.total_limit:
             self.per_page = self.total_limit - self.results_fetched
 
-        # Fetch results; handle response object or dict
-        response = self.request_function(
-            *self.request_args,
-            **self.request_kwargs,
-            **self._get_pagination_kwargs(),
+        response = _as_json(
+            self.request_function(
+                *self.request_args,
+                **self.request_kwargs,
+                **self._get_pagination_kwargs(),
+            )
         )
-        if isinstance(response, Response):
-            response = response.json()
         results = response.get('results', response)
 
         # Note: For id-based pagination, only the first page's 'total_results' is accurate
@@ -254,11 +256,11 @@ class IDPaginator(Paginator):
         self, *args, ids: Iterable[IntOrStr] | None = None, ids_per_request: int = 1, **kwargs
     ):
         super().__init__(*args, **kwargs)
-        if ids_per_request == 1:
-            self.id_batches = deque(ids or [])
-        else:
-            self.id_batches = deque(list(_chunkify(ids, ids_per_request)))  # type: ignore
-        self.total_results = len(ids)  # type: ignore
+        ids = list(ids) if ids is not None else []
+        self.id_batches: deque[IntOrStr | list[IntOrStr]] = (
+            deque(ids) if ids_per_request == 1 else deque(_chunkify(ids, ids_per_request))
+        )
+        self.total_results = len(ids)
 
     def _next_page(self) -> list[ResponseResult]:
         """Get the next record by ID"""
@@ -268,21 +270,19 @@ class IDPaginator(Paginator):
             self.exhausted = True
             return []
 
-        response = self.request_function(next_ids, *self.request_args, **self.request_kwargs)
-        if isinstance(response, Response):
-            response = response.json()
-
+        response = _as_json(
+            self.request_function(next_ids, *self.request_args, **self.request_kwargs)
+        )
         results = response['results'] if 'results' in response else [response]
         self.page += 1
         self.results_fetched += len(results)
         return results
 
 
-def _chunkify(iterable: Iterable, max_size: int) -> Iterator[list]:
-    """Split an iterable into chunks of a max size"""
-    iterable = list(iterable)
-    for index in range(0, len(iterable), max_size):
-        yield iterable[index : index + max_size]
+def _chunkify(items: list, max_size: int) -> Iterator[list]:
+    """Split a list into chunks of a max size"""
+    for index in range(0, len(items), max_size):
+        yield items[index : index + max_size]
 
 
 class AutocompletePaginator(Paginator):
@@ -339,10 +339,9 @@ class JsonPaginatorMixin(MixinBase):
     ):
         super().__init__(request_function, None, *request_args, **kwargs)  # type: ignore
 
-    def __iter__(self) -> Iterator[ResponseResult]:
-        """Iterate over paginated results, and skip conversion to model objects"""
-        while not self.exhausted:
-            yield from self._next_page()
+    def next_page(self) -> list[ResponseResult]:
+        """Get the next page of results, without conversion to model objects"""
+        return self._next_page()
 
     def all(self) -> JsonResponse:  # type: ignore
         results = super().all()

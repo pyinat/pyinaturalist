@@ -5,6 +5,7 @@ from asyncio import AbstractEventLoop
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import wraps
 from inspect import ismethod
 from logging import getLogger
 from typing import Any, Literal
@@ -155,38 +156,18 @@ class iNatClient:
         )  #: Interface for :py:class:`user requests <.UserController>`
 
     def add_defaults(
-        self, request_function, kwargs: RequestParams | None = None, auth: bool = False
+        self, request_function: Callable, kwargs: RequestParams | None = None, auth: bool = False
     ) -> RequestParams:
         """Add any applicable client settings to request parameters before sending a request.
         Explicit keyword arguments will override any client settings, except for ``None`` values.
+        Authenticated requests also treat an empty ``access_token`` as omitted.
         Other ``None`` values are passed through (e.g., to clear a field when updating a resource).
         """
-        kwargs = dict(kwargs or {})
-        client_kwargs = {'dry_run': self.dry_run, 'session': self.session}
+        _, params = self._prepare_request(request_function, kwargs or {}, auth)
+        return params
 
-        # Add access token if needed
-        if auth:
-            access_token = self._resolve_access_token(kwargs)
-            if access_token:
-                client_kwargs['access_token'] = access_token
-
-        # Add default request parameters if applicable
-        client_kwargs.update(get_valid_kwargs(request_function, self.default_params))
-        for k, v in client_kwargs.items():
-            if kwargs.get(k) is None:
-                kwargs[k] = v
-
-        # If we're directly calling a ClientSession method, we don't need to pass a session object
-        if ismethod(request_function):
-            kwargs.pop('session')
-
-        return kwargs
-
-    def _resolve_access_token(self, kwargs: RequestParams) -> str | None:
-        """Resolve an access token from request args, client cache, or credentials."""
-        access_token = kwargs.pop('access_token', None)
-        if access_token:
-            return access_token
+    def _resolve_access_token(self) -> str:
+        """Resolve a client-managed access token from the cache or credentials."""
         if self._token_info:
             still_valid = self._token_info.expires_at is None or self._token_info.expires_at > (
                 datetime.now(tz=timezone.utc) + JWT_EXPIRY_BUFFER
@@ -241,8 +222,8 @@ class iNatClient:
             cls: Alternative Paginator class to use
             params: Original request parameters
         """
-        kwargs = self.add_defaults(request_function, kwargs, auth)
-        return cls(request_function, model, loop=self.loop, **kwargs)
+        call, kwargs = self._prepare_request(request_function, kwargs, auth)
+        return cls(call, model, loop=self.loop, **kwargs)
 
     def request(self, request_function: Callable, *args, auth: bool = False, **kwargs):
         """Send a request, with client settings applied.
@@ -255,17 +236,61 @@ class iNatClient:
         Returns:
             Results of ``request_function()``
         """
-        explicit_access_token = kwargs.get('access_token') is not None
-        kwargs = self.add_defaults(request_function, kwargs, auth)
-        try:
-            return request_function(*args, **kwargs)
-        except HTTPError as e:
-            if not auth or explicit_access_token or not self._is_unauthorized_error(e):
-                raise
-            self._token_info = self._fetch_access_token_from_creds(force_refresh=True)
-            kwargs = kwargs.copy()
-            kwargs['access_token'] = self._token_info.token
-            return request_function(*args, **kwargs)
+        call, kwargs = self._prepare_request(request_function, kwargs, auth)
+        return call(*args, **kwargs)
+
+    def _prepare_request(
+        self, request_function: Callable, kwargs: RequestParams, auth: bool
+    ) -> tuple[Callable, RequestParams]:
+        """Add client defaults to request parameters, and wrap the request function with 401
+        retry handling if applicable. Retry handling only applies to authenticated requests using
+        a client-managed token. Tokens supplied per request or via ``default_params`` are
+        never refreshed.
+
+        Returns:
+            The request function to call, and the request parameters to call it with
+        """
+        kwargs = dict(kwargs)
+        client_kwargs = {'dry_run': self.dry_run, 'session': self.session}
+        if auth and kwargs.get('access_token') == '':
+            kwargs.pop('access_token')
+
+        # Add default request parameters if applicable
+        client_kwargs.update(get_valid_kwargs(request_function, self.default_params))
+        for k, v in client_kwargs.items():
+            if kwargs.get(k) is None:
+                kwargs[k] = v
+
+        # If we're directly calling a ClientSession method, we don't need to pass a session object
+        if ismethod(request_function):
+            kwargs.pop('session')
+
+        # Add access token if needed
+        if auth and not kwargs.get('access_token'):
+            kwargs['access_token'] = self._resolve_access_token()
+            return self._with_auth_retry(request_function), kwargs
+        return request_function, kwargs
+
+    def _with_auth_retry(self, request_function: Callable) -> Callable:
+        """Wrap a request function to use the client-managed access token. The token is resolved
+        on every call, so later calls (e.g., later pages fetched by a Paginator) pick up any
+        refreshed or renewed token. A 401 response triggers a forced token refresh and a single
+        retry.
+        """
+
+        @wraps(request_function)
+        def wrapped(*args: Any, **kwargs: Any) -> Any:
+            kwargs['access_token'] = self._resolve_access_token()
+            try:
+                return request_function(*args, **kwargs)
+            except HTTPError as e:
+                if not self._is_unauthorized_error(e):
+                    raise
+                self._token_info = self._fetch_access_token_from_creds(force_refresh=True)
+                kwargs['access_token'] = self._token_info.token
+                return request_function(*args, **kwargs)
+
+        return wrapped
 
     @staticmethod
     def _is_unauthorized_error(error: HTTPError) -> bool:

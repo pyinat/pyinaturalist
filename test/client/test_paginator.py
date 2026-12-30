@@ -4,7 +4,13 @@ from unittest.mock import patch
 
 import pytest
 
-from pyinaturalist.client import Paginator, WrapperPaginator
+from pyinaturalist.client import (
+    IDPaginator,
+    JsonIDRangePaginator,
+    JsonPaginator,
+    Paginator,
+    WrapperPaginator,
+)
 from pyinaturalist.constants import API_V1
 from pyinaturalist.models import Observation
 from pyinaturalist.v1 import get_observations
@@ -173,3 +179,52 @@ def test_wrapper_paginator():
     assert len(paged_results) == paginator.count() == 10
     assert paginator.exhausted is True
     assert paginator.all() == []
+
+
+def _get_json_page(**kwargs):
+    return {'results': [{'id': 1}, {'id': 2}], 'total_results': 2}
+
+
+@pytest.mark.parametrize('paginator_cls', [JsonPaginator, JsonIDRangePaginator])
+def test_json_paginator__one(paginator_cls):
+    """`.one()` must not crash on a JSON paginator (model is None); it should skip model
+    conversion and return the raw dict, same as regular iteration already does."""
+    paginator = paginator_cls(_get_json_page)
+    assert paginator.one() == {'id': 1}
+
+
+@pytest.mark.parametrize('paginator_cls', [JsonPaginator, JsonIDRangePaginator])
+@pytest.mark.asyncio
+async def test_json_paginator__async_all(paginator_cls):
+    paginator = paginator_cls(_get_json_page)
+    assert await paginator.async_all() == [{'id': 1}, {'id': 2}]
+
+
+@pytest.mark.parametrize('paginator_cls', [JsonPaginator, JsonIDRangePaginator])
+@pytest.mark.asyncio
+async def test_json_paginator__async_iter(paginator_cls):
+    paginator = paginator_cls(_get_json_page)
+    results = [result async for result in paginator]
+    assert results == [{'id': 1}, {'id': 2}]
+
+
+def test_id_paginator__no_ids_does_not_raise():
+    """IDPaginator's `ids` parameter is optional; omitting it (or passing None) should behave
+    like an empty ID list instead of crashing in `len(ids)`."""
+    paginator = IDPaginator(get_observations, Observation)
+    assert paginator.total_results == 0
+    assert list(paginator) == []
+
+
+def test_id_paginator__array_like_ids() -> None:
+    class ArrayLike(list[int]):
+        def __bool__(self) -> bool:
+            raise ValueError('The truth value of an array is ambiguous')
+
+    def get_batch(ids: list[int]) -> dict[str, list[dict[str, int]]]:
+        return {'results': [{'id': i} for i in ids]}
+
+    ids = ArrayLike([1, 2, 3])
+    paginator = IDPaginator(get_batch, Observation, ids=ids, ids_per_request=2)
+    assert paginator.count() == 3
+    assert [obs.id for obs in paginator.all()] == [1, 2, 3]
