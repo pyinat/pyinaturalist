@@ -24,6 +24,7 @@ import sphinx_autodoc_typehints as _sat
 from sphinx.util.inspect import stringify_signature as _orig_stringify_signature
 
 from pyinaturalist.docs.model_docs import document_models
+from pyinaturalist.docs.typehints import format_literal_alias
 
 # Handle paths on both local and readthedocs build (package in site-packages, but conf.py in repo root)
 DOCS_DIR = Path(__file__).parent.resolve()
@@ -101,7 +102,8 @@ intersphinx_mapping = {
 
 # Generate labels in the format <page>:<section>
 autosectionlabel_prefix_document = True
-suppress_warnings = ['autosectionlabel.automodapi', 'autosectionlabel.history']
+# config.cache: typehints_formatter is a function, so Sphinx can't pickle it (harmless)
+suppress_warnings = ['autosectionlabel.automodapi', 'autosectionlabel.history', 'config.cache']
 
 # napoleon settings
 napoleon_google_docstring = True
@@ -124,6 +126,8 @@ copybutton_prompt_is_regexp = True
 # The features are similar, but sphinx_autodoc_typehints still produces better output
 autodoc_typehints = 'none'
 typehints_use_signature_return = True
+# Show Iterable[<Literal alias>] by alias name instead of repeating all Literal choices
+typehints_formatter = format_literal_alias
 
 # apidoc settings
 apidoc_module_dir = str(PACKAGE_DIR)
