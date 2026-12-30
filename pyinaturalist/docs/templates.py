@@ -402,9 +402,6 @@ def _create_observation(
     geoprivacy: GeoprivacyLevel | None = None,
     observation_fields: ObsFieldValues | None = None,
     observation_field_values_attributes: ObsFieldValues | None = None,
-    flickr_photos: MultiInt | None = None,
-    picasa_photos: MultiStr | None = None,
-    facebook_photos: MultiStr | None = None,
     local_photos: MultiFile | None = None,
     photos: MultiFile | None = None,
     sounds: MultiFile | None = None,
@@ -435,6 +432,18 @@ def _create_observation(
     """
 
 
+def _create_observation_external_photos(
+    flickr_photos: MultiInt | None = None,
+    picasa_photos: MultiStr | None = None,
+    facebook_photos: MultiStr | None = None,
+):
+    """Args:
+    flickr_photos: One or more Flickr photo IDs to add to the observation
+    picasa_photos: One or more Picasa photo IDs to add to the observation
+    facebook_photos: One or more Facebook photo IDs to add to the observation
+    """
+
+
 def _create_observation_v2(
     captive_flag: bool | None = None,
     coordinate_system: str | None = None,
@@ -457,7 +466,7 @@ def _create_observation_v2(
     coordinate_system: Coordinate system used (if not WGS84)
     geo_x: X coordinate in alternative coordinate system
     geo_y: Y coordinate in alternative coordinate system
-    license: License to apply to the observation (e.g., 'cc-by', 'cc-by-nc', 'cc0')
+    license: License to apply to the observation (e.g., 'CC-BY', 'CC-BY-NC', 'CC0')
     location_is_exact: Whether the location coordinates are exact
     make_license_default: Make this license the user's default for future observations
     make_licenses_same: Apply the same license to all associated photos

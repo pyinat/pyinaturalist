@@ -372,7 +372,11 @@ def get_observation_taxon_summary(observation_id: int, **params) -> JsonResponse
     return results
 
 
-@document_request_params(docs._access_token, docs._create_observation)
+@document_request_params(
+    docs._access_token,
+    docs._create_observation,
+    docs._create_observation_external_photos,
+)
 def create_observation(**params) -> JsonResponse:
     """Create or update an observation.
 
@@ -422,6 +426,7 @@ def create_observation(**params) -> JsonResponse:
     docs._observation_id,
     docs._access_token,
     docs._create_observation,
+    docs._create_observation_external_photos,
 )
 def update_observation(observation_id: int, **params) -> ListResponse:
     """Update a single observation
@@ -521,7 +526,8 @@ def upload(
         access_token: Access token for user authentication, as returned by :func:`get_access_token()`
 
     Returns:
-        Information about the uploaded file(s)
+        Information about the uploaded file(s), followed by the updated observation record(s) if
+        ``photo_ids`` were attached
     """
     session = params.pop('session', None)
     # Common args (access_token, dry_run, timeout, etc.) to also pass to update_observation()
@@ -560,8 +566,8 @@ def upload(
     for response in responses:
         response.raise_for_status()
     results = [response.json() for response in responses]
-    if update_result is not None:
-        results.append(update_result)
+    # In dry-run mode, update_result is a mock response dict with empty 'results'
+    results.extend(ensure_list(update_result))
     return results
 
 

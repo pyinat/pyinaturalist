@@ -118,6 +118,16 @@ def test_get_taxa_map_layers(requests_mock):
     assert response['listed_places'] is True
 
 
+def test_get_taxa_map_layers__no_gbif_id(requests_mock):
+    requests_mock.get(
+        f'{API_V1}/taxa/47588/map_layers',
+        json={**load_sample_data('v1/get_taxa_map_layers.json'), 'gbif_id': None},
+        status_code=200,
+    )
+    response = get_taxa_map_layers(47588)
+    assert response['gbif_url'] is None
+
+
 def test_get_lifelist_metadata(requests_mock):
     requests_mock.get(
         f'{API_V1}/taxa/lifelist_metadata',

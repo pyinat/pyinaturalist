@@ -47,7 +47,7 @@ def get_users_autocomplete(q: str, **params) -> JsonResponse:
     .. rubric:: Notes
 
     * API reference: :v1:`GET /users/autocomplete <Users/get_users_autocomplete>`
-    * Pagination is supported; default page size is 6, and max is 100.
+    * Pagination is supported; default page size is 5, and max is 100.
 
     Example:
         >>> response = get_users_autocomplete(q='my_userna')

@@ -348,7 +348,7 @@ class ObservationController(BaseController):
         return TaxonSummary.from_json(response)
 
     # TODO: create observations with Observation objects; requires model updates
-    @copy_doc_signature(docs._create_observation)
+    @copy_doc_signature(docs._create_observation, docs._create_observation_external_photos)
     def create(self, **params) -> Observation:
         """Create or update an observation.
 
@@ -390,7 +390,9 @@ class ObservationController(BaseController):
                 **params,
             )
 
-    @copy_doc_signature(docs._observation_id, docs._create_observation)
+    @copy_doc_signature(
+        docs._observation_id, docs._create_observation, docs._create_observation_external_photos
+    )
     def update(self, **params) -> Observation:
         """Update a single observation
 

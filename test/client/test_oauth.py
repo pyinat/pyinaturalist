@@ -204,6 +204,8 @@ def test_get_access_token__jwt_fetch_failure(mock_get_jwt, requests_mock):
         (401, token_rejected_json, AuthenticationError),
         (400, {'error': 'invalid_grant'}, AuthenticationError),
         (200, {'unexpected': 'response'}, AuthenticationError),
+        (403, {'error': 'forbidden'}, AuthenticationError),
+        (404, {}, HTTPError),
         (500, {}, HTTPError),
     ],
 )
@@ -211,7 +213,7 @@ def test_get_access_token__token_exchange_errors(
     mock_get_jwt, requests_mock, status_code, json_body, expected_exc
 ):
     """A rejected token request or a response with no token raises AuthenticationError;
-    server errors raise a plain HTTPError"""
+    other errors (e.g., not found, server errors) raise a plain HTTPError"""
     requests_mock.post(f'{API_V0}/oauth/token', json=json_body, status_code=status_code)
 
     with pytest.raises(expected_exc) as exc_info:

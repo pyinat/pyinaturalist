@@ -122,7 +122,9 @@ def get_projects_by_id(
         session = params.get('session') or get_local_session()
         params.update(session.get_refresh_params(f'/projects/{project_id}'))
 
-    params['rule_details'] = rule_details
+    # v2 only accepts rule_details=true
+    if rule_details:
+        params['rule_details'] = True
     params = _convert_fields(params)
 
     n_ids = len(ensure_list(project_id))

@@ -1,14 +1,14 @@
 from functools import wraps
 
 from pyinaturalist.client import AutocompletePaginator, JsonPaginator, get
-from pyinaturalist.constants import API_V1, JsonResponse, MultiInt
+from pyinaturalist.constants import API_V1, JsonResponse, MultiIntOrStr
 from pyinaturalist.converters import convert_all_coordinates, convert_all_place_coordinates
 from pyinaturalist.docs import document_request_params
 from pyinaturalist.docs import templates as docs
 
 
-def get_places_by_id(place_id: MultiInt, **params) -> JsonResponse:
-    """Get one or more places by ID
+def get_places_by_id(place_id: MultiIntOrStr, **params) -> JsonResponse:
+    """Get one or more places by ID, slug, or UUID
 
     .. rubric:: Notes
 
@@ -27,12 +27,12 @@ def get_places_by_id(place_id: MultiInt, **params) -> JsonResponse:
             .. literalinclude:: ../sample_data/v1/get_places_by_id.py
 
     Args:
-        place_id: Get a place with this ID. Multiple values are allowed.
+        place_id: Get a place with this ID, slug, or UUID. Multiple values are allowed.
 
     Returns:
         Response dict containing place records
     """
-    response = get(f'{API_V1}/places', ids=place_id, **params)
+    response = get(f'{API_V1}/places', ids=place_id, allow_str_ids=True, **params)
 
     # Convert coordinates to floats
     places = response.json()

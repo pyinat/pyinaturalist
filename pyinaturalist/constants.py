@@ -255,6 +255,7 @@ V0_OBS_ORDER_BY_PROPERTIES = ['date_added', 'observed_on']
 V1_OBS_ORDER_BY_PROPERTIES = ['created_at', 'id', 'observed_on', 'species_guess', 'votes']
 V2_OBS_ORDER_BY_PROPERTIES = [
     'created_at',
+    'geo_score',
     'id',
     'observed_on',
     'species_guess',

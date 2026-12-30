@@ -93,7 +93,11 @@ def get_observations(**params) -> list | str:
         return response.text
 
 
-@document_request_params(docs._access_token, docs._create_observation)
+@document_request_params(
+    docs._access_token,
+    docs._create_observation,
+    docs._create_observation_external_photos,
+)
 def create_observation(**params) -> ListResponse:
     """Create a new observation
 
@@ -152,6 +156,7 @@ def create_observation(**params) -> ListResponse:
     docs._observation_id,
     docs._access_token,
     docs._create_observation,
+    docs._create_observation_external_photos,
     docs._update_observation,
 )
 def update_observation(observation_id: int, **params) -> ListResponse:

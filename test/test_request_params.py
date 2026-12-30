@@ -202,7 +202,7 @@ def test_preprocess_request_params(mock_bool, mock_datetime, mock_list, mock_str
         # Search filters: license sent lowercase
         ({'license': ['CC-BY', 'cc0']}, {'license': ['cc-by', 'cc0']}),
         # Resource attributes: None kept (to clear a field), empty strings/lists removed,
-        # license sent as-is
+        # license sent uppercase
         (
             {
                 'observation': {
@@ -210,7 +210,7 @@ def test_preprocess_request_params(mock_bool, mock_datetime, mock_list, mock_str
                     'captive_flag': True,
                     'place_guess': '',
                     'tag_list': [],
-                    'license': 'CC-BY',
+                    'license': 'cc-by',
                 },
                 'local_photos': {'1': [1, 2]},
             },
@@ -234,15 +234,17 @@ def test_preprocess_request_body__empty():
 
 
 @pytest.mark.parametrize(
-    'params, expected',
+    'params, uppercase, expected',
     [
-        ({'license': 'CC-BY'}, {'license': 'cc-by'}),
-        ({'photo_license': ['CC-BY', 'cc0']}, {'photo_license': 'cc-by,cc0'}),
-        ({'sound_license': 'cc-by-nc'}, {'sound_license': 'cc-by-nc'}),
+        ({'license': 'CC-BY'}, False, {'license': 'cc-by'}),
+        ({'photo_license': ['CC-BY', 'cc0']}, False, {'photo_license': 'cc-by,cc0'}),
+        ({'sound_license': 'cc-by-nc'}, False, {'sound_license': 'cc-by-nc'}),
+        ({'license': 'cc-by'}, True, {'license': 'CC-BY'}),
+        ({'photo_license': ['CC-BY', 'cc0']}, True, {'photo_license': 'CC-BY,CC0'}),
     ],
 )
-def test_preprocess_request_params__license(params, expected):
-    assert preprocess_request_params(params) == expected
+def test_preprocess_request_params__license(params, uppercase, expected):
+    assert preprocess_request_params(params, uppercase_licenses=uppercase) == expected
 
 
 def test_preprocess_request_params__invalid_license():

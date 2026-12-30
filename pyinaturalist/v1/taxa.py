@@ -1,5 +1,5 @@
 from pyinaturalist.client import get, paginate_all
-from pyinaturalist.constants import API_V1, IntOrStr, JsonResponse, MultiInt
+from pyinaturalist.constants import API_V1, GBIF_TAXON_BASE_URL, IntOrStr, JsonResponse, MultiInt
 from pyinaturalist.converters import convert_all_timestamps
 from pyinaturalist.docs import document_request_params
 from pyinaturalist.docs import templates as docs
@@ -101,7 +101,8 @@ def get_taxa_autocomplete(**params) -> JsonResponse:
     .. rubric:: Notes
 
     * API reference: :v1:`GET /taxa/autocomplete <Taxa/get_taxa_autocomplete>`
-    * There appears to currently be a bug in the API that causes ``per_page`` to not have any effect.
+    * Default page size is 10, and max is 30. Exact name matches (if any) are returned first, so a page
+      may contain slightly more results than ``per_page``.
 
     Example:
         Get just the name of the first matching taxon:
@@ -166,7 +167,8 @@ def get_taxa_map_layers(taxon_id: int, **params) -> JsonResponse:
         taxon_id: iNaturalist taxon ID. Only one value is allowed.
     """
     response = get(f'{API_V1}/taxa/{taxon_id}/map_layers', **params).json()
-    response['gbif_url'] = f'https://www.gbif.org/species/{response["gbif_id"]}'
+    gbif_id = response.get('gbif_id')
+    response['gbif_url'] = f'{GBIF_TAXON_BASE_URL}/{gbif_id}' if gbif_id else None
     return response
 
 

@@ -23,10 +23,18 @@ def test_get_places_by_id(requests_mock):
     assert len(result['ancestor_place_ids']) == 5
 
 
-@pytest.mark.parametrize('place_id', ['asdf', [None], [1, 'not a number']])
-def test_get_places_by_id__invalid_inputs(place_id):
-    with pytest.raises(ValueError):
-        get_places_by_id(place_id)
+@pytest.mark.parametrize(
+    'place_id, expected_path',
+    [
+        ('riversdale-beach', 'riversdale-beach'),
+        ('b2a3b8e4-0c3a-4f4e-9c55-1d2c3b4a5e6f', 'b2a3b8e4-0c3a-4f4e-9c55-1d2c3b4a5e6f'),
+        ([89191, 'riversdale-beach'], '89191,riversdale-beach'),
+    ],
+)
+def test_get_places_by_id__slugs_and_uuids(requests_mock, place_id, expected_path):
+    requests_mock.get(f'{API_V1}/places/{expected_path}', json=SAMPLE_DATA['get_places_by_id'])
+    response = get_places_by_id(place_id)
+    assert response['results'][0]['id'] == 89191
 
 
 def test_get_places_nearby(requests_mock):

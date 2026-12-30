@@ -62,7 +62,9 @@ RANK_PARAMS = [
     'observation_hrank',
 ]
 
-# License params accept any case; search filters are sent lowercase, which both API versions accept
+# License params accept any case. Search filters are sent lowercase for v1 and v2 (v2 only accepts
+# lowercase), and uppercase for v0. Licenses of resources to create or update (e.g.
+# ``body['observation']['license']``) are always sent uppercase.
 LICENSE_PARAMS = ['license', 'photo_license', 'sound_license']
 
 # Keys of JSON request bodies that contain attributes of a resource to create or update
@@ -81,8 +83,8 @@ def preprocess_request_body(body: RequestParams | None) -> RequestParams | None:
     """Perform type conversions, sanity checks, etc. on JSON-formatted request body.
 
     Resource attributes (e.g. ``body['observation']``) are processed separately from top-level
-    body params: ``None`` values are kept (sent as ``null``, to clear a field), and values like
-    ``license`` are sent as-is.
+    body params: ``None`` values are kept (sent as ``null``, to clear a field), and ``license``
+    values are sent uppercase.
     """
     if not body:
         return None
@@ -101,17 +103,22 @@ def _preprocess_body_params(params: RequestParams, is_resource: bool = False) ->
     params = convert_pagination_params(params)
     params = convert_datetime_params(params)
     params = convert_observation_field_filters(params)
-    if not is_resource:
-        params = normalize_license_params(params)
+    params = normalize_license_params(params, uppercase=is_resource)
     params = strip_empty_values(params, keep_none=is_resource)
     params, _ = split_common_params(params)
     return params
 
 
 def preprocess_request_params(
-    params: RequestParams | None, convert_lists: bool = True
+    params: RequestParams | None, convert_lists: bool = True, uppercase_licenses: bool = False
 ) -> RequestParams:
-    """Perform type conversions, sanity checks, etc. on request parameters"""
+    """Perform type conversions, sanity checks, etc. on request parameters
+
+    Args:
+        params: Request parameters
+        convert_lists: Convert list values into comma-delimited strings
+        uppercase_licenses: Send license codes uppercase instead of lowercase (for the v0 API)
+    """
     if not params:
         return {}
 
@@ -121,7 +128,7 @@ def preprocess_request_params(
     params = convert_bool_params(params)
     params = convert_datetime_params(params)
     params = convert_observation_field_filters(params)
-    params = normalize_license_params(params)
+    params = normalize_license_params(params, uppercase=uppercase_licenses)
     if convert_lists:
         params = convert_list_params(params)
     params = strip_empty_values(params)
@@ -350,15 +357,19 @@ def split_common_params(params: RequestParams) -> tuple[RequestParams, RequestPa
     return params, kwargs
 
 
-def normalize_license_params(params: RequestParams) -> RequestParams:
-    """Convert license filter values to lowercase. The v2 API only accepts lowercase license codes,
-    and the v1 API is case-insensitive.
+def normalize_license_params(params: RequestParams, uppercase: bool = False) -> RequestParams:
+    """Convert license filter values to lowercase (default) or uppercase. The v2 API only accepts
+    lowercase license codes, the v1 API is case-insensitive, and the v0 API uses uppercase.
     """
+
+    def _convert(value: str) -> str:
+        return value.upper() if uppercase else value.lower()
+
     for k in LICENSE_PARAMS:
         if isinstance(params.get(k), str):
-            params[k] = params[k].lower()
+            params[k] = _convert(params[k])
         elif isinstance(params.get(k), (list, tuple)):
-            params[k] = [v.lower() for v in params[k]]
+            params[k] = [_convert(v) for v in params[k]]
     return params
 
 

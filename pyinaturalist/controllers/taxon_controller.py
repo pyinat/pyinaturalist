@@ -68,7 +68,8 @@ class TaxonController(BaseController):
 
         * :fas:`file-circle-plus` :ref:`Paginated endpoint <pagination>`
         * API reference: :v1:`GET /taxa/autocomplete <Taxa/get_taxa_autocomplete>`
-        * There appears to currently be a bug in the API that causes ``per_page`` to not have any effect.
+        * Default page size is 10, and max is 30. Exact name matches (if any) are returned first, so a page
+          may contain slightly more results than ``per_page``.
         * ``exact_match`` is a best effort to get an exact match on common name. Due to lack of
           standardization and uniqueness in common names, though, multiple results are still likely.
           Results are sorted by observation count, so the first result is more likely to be what you're

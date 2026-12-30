@@ -394,7 +394,7 @@ def test_upload__with_photo_ids(requests_mock):
     )
 
     response = upload(1234, access_token='token', photo_ids=[5678])
-    assert response == [SAMPLE_DATA['update_observation_result']]
+    assert response == SAMPLE_DATA['update_observation_result']
 
     get_request, put_request = requests_mock.request_history
     assert get_request.headers['Authorization'] == 'Bearer token'
@@ -403,7 +403,7 @@ def test_upload__with_photo_ids(requests_mock):
 
 def test_upload__with_photo_ids__dry_run(requests_mock):
     response = upload(1234, access_token='token', photo_ids=[5678], dry_run=True)
-    assert len(response) == 1
+    assert response == []
     assert requests_mock.call_count == 0
 
 

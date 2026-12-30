@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from io import BytesIO
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 from dateutil.tz import tzutc
@@ -56,6 +57,16 @@ def test_get_observations(response_format, requests_mock):
 def test_get_observations__invalid_format(response_format):
     with pytest.raises(ValueError):
         get_observations(taxon_id=493595, response_format=response_format)
+
+
+def test_get_observations__license(requests_mock):
+    """License filters should be sent to the v0 API in uppercase"""
+    requests_mock.get(f'{API_V0}/observations.json', json=[], status_code=200)
+
+    get_observations(license='cc-by', photo_license=['cc0', 'CC-BY-NC'])
+    query = parse_qs(urlparse(requests_mock.last_request.url).query)
+    assert query['license'] == ['CC-BY']
+    assert query['photo_license'] == ['CC0,CC-BY-NC']
 
 
 def test_create_observation(requests_mock):

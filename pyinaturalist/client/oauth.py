@@ -25,6 +25,9 @@ from pyinaturalist.exceptions import AuthenticationError
 
 _logger = getLogger(__name__)
 
+# Status codes from token endpoints that indicate rejected credentials or grants
+AUTH_ERROR_CODES = (400, 401, 403)
+
 
 def _decode_jwt_exp(token: str) -> datetime | None:
     """Decode the exp claim from a JWT without verifying the signature.
@@ -268,9 +271,10 @@ def _exchange_token(session: ClientSession, payload: dict, jwt: bool, refresh: b
 
 def _get_token_from_response(response: Response, key: str) -> str:
     """Get a token from an auth response, raising an AuthenticationError if the request was
-    rejected (4xx) or the response does not contain a token
+    rejected (400, 401, or 403) or the response does not contain a token. Other error responses
+    (e.g., 429 or 5xx) raise a plain HTTPError.
     """
-    if 400 <= response.status_code < 500:
+    if response.status_code in AUTH_ERROR_CODES:
         raise AuthenticationError(
             f'Authentication failed ({response.status_code}): {response.text}',
             response=response,
