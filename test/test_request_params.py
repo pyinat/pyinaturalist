@@ -191,13 +191,68 @@ def test_preprocess_request_params(mock_bool, mock_datetime, mock_list, mock_str
     assert all([mock_bool.called, mock_datetime.called, mock_list.called, mock_strip.called])
 
 
-@patch('pyinaturalist.request_params.convert_bool_params')
-@patch('pyinaturalist.request_params.convert_datetime_params')
-@patch('pyinaturalist.request_params.convert_list_params')
-@patch('pyinaturalist.request_params.strip_empty_values')
-def test_preprocess_request_body(mock_bool, mock_list, mock_datetime, mock_strip):
-    preprocess_request_body({'id': 1})
-    assert all([mock_bool.called, mock_datetime.called, not mock_list.called, mock_strip.called])
+@pytest.mark.parametrize(
+    'body, expected',
+    [
+        # Top-level params: empty values removed, booleans and lists kept JSON-native
+        (
+            {'q': 'vespi', 'is_active': True, 'id': [1, 2], 'locale': None, 'access_token': 'x'},
+            {'q': 'vespi', 'is_active': True, 'id': [1, 2]},
+        ),
+        # Search filters: license sent lowercase
+        ({'license': ['CC-BY', 'cc0']}, {'license': ['cc-by', 'cc0']}),
+        # Resource attributes: None kept (to clear a field), empty strings/lists removed,
+        # license sent as-is
+        (
+            {
+                'observation': {
+                    'description': None,
+                    'captive_flag': True,
+                    'place_guess': '',
+                    'tag_list': [],
+                    'license': 'CC-BY',
+                },
+                'local_photos': {'1': [1, 2]},
+            },
+            {
+                'observation': {
+                    'description': None,
+                    'captive_flag': True,
+                    'license': 'CC-BY',
+                },
+                'local_photos': {'1': [1, 2]},
+            },
+        ),
+    ],
+)
+def test_preprocess_request_body(body, expected):
+    assert preprocess_request_body(body) == expected
+
+
+def test_preprocess_request_body__empty():
+    assert preprocess_request_body({}) is None
+
+
+@pytest.mark.parametrize(
+    'params, expected',
+    [
+        ({'license': 'CC-BY'}, {'license': 'cc-by'}),
+        ({'photo_license': ['CC-BY', 'cc0']}, {'photo_license': 'cc-by,cc0'}),
+        ({'sound_license': 'cc-by-nc'}, {'sound_license': 'cc-by-nc'}),
+    ],
+)
+def test_preprocess_request_params__license(params, expected):
+    assert preprocess_request_params(params) == expected
+
+
+def test_preprocess_request_params__invalid_license():
+    with pytest.raises(ValueError):
+        preprocess_request_params({'license': 'cc-by-xyz'})
+
+
+def test_strip_empty_values__keep_none():
+    params = strip_empty_values({'a': None, 'b': '', 'c': [], 'd': False}, keep_none=True)
+    assert params == {'a': None, 'd': False}
 
 
 def test_normalize_rank():

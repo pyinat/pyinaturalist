@@ -42,6 +42,7 @@ def request_function(id=None, name=None, **params):
         ({'default_params': PARAMS_1}, {}, PARAMS_1),
         ({'default_params': PARAMS_1}, PARAMS_2, PARAMS_2),
         ({'default_params': {'invalid_param': 'value'}}, {}, {}),
+        (SETTINGS_1, {'dry_run': None, 'description': None}, {**SETTINGS_1, 'description': None}),
     ],
 )
 def test_client_settings(client_settings, request_params, expected_params):

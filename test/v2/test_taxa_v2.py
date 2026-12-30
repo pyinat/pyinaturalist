@@ -143,3 +143,39 @@ def test_get_taxa_iconic(requests_mock):
     assert taxa['total_results'] == 13
     assert taxa['results'][0]['id'] == 1
     assert taxa['results'][0]['name'] == 'Animalia'
+
+
+@pytest.mark.parametrize(
+    'request_function, args',
+    [
+        (get_taxa, {'q': 'vespi'}),
+        (get_taxa_by_id, {'taxon_id': 52747}),
+        (get_taxa_autocomplete, {'q': 'vespi'}),
+        (get_taxa_iconic, {}),
+    ],
+)
+def test_post_requests__common_params(requests_mock, request_function, args):
+    """Common request params (dry_run, access_token, etc.) should be applied to POST requests,
+    not sent in the request body
+    """
+    requests_mock.post(API_V2, json={})
+    request_function(**args, fields={'name': True}, dry_run=True)
+    assert requests_mock.call_count == 0
+
+
+@pytest.mark.parametrize(
+    'request_function, endpoint, args',
+    [
+        (get_taxa, 'taxa', {'q': 'vespi'}),
+        (get_taxa_by_id, 'taxa', {'taxon_id': 52747}),
+        (get_taxa_autocomplete, 'taxa/autocomplete', {'q': 'vespi'}),
+        (get_taxa_iconic, 'taxa/iconic', {}),
+    ],
+)
+def test_post_requests__access_token(requests_mock, request_function, endpoint, args):
+    requests_mock.post(f'{API_V2}/{endpoint}', json=SAMPLE_DATA['get_taxa_full'])
+    request_function(**args, fields={'name': True}, access_token='token')
+
+    request = requests_mock.request_history[0]
+    assert request.headers['Authorization'] == 'Bearer token'
+    assert 'access_token' not in request.json()

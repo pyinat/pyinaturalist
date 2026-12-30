@@ -62,6 +62,12 @@ RANK_PARAMS = [
     'observation_hrank',
 ]
 
+# License params accept any case; search filters are sent lowercase, which both API versions accept
+LICENSE_PARAMS = ['license', 'photo_license', 'sound_license']
+
+# Keys of JSON request bodies that contain attributes of a resource to create or update
+RESOURCE_BODY_KEYS = ['project', 'observation']
+
 MULTIPLE_CHOICE_ERROR_MSG = (
     'Parameter "{}" must have one of the following values: {}\n\tValue provided: {}'
 )
@@ -72,15 +78,34 @@ logger = getLogger(__name__)
 
 
 def preprocess_request_body(body: RequestParams | None) -> RequestParams | None:
-    """Perform type conversions, sanity checks, etc. on JSON-formatted request body"""
+    """Perform type conversions, sanity checks, etc. on JSON-formatted request body.
+
+    Resource attributes (e.g. ``body['observation']``) are processed separately from top-level
+    body params: ``None`` values are kept (sent as ``null``, to clear a field), and values like
+    ``license`` are sent as-is.
+    """
     if not body:
         return None
-    for resource in ['project', 'observation']:
+    for resource in RESOURCE_BODY_KEYS:
         if resource in body:
-            body[resource] = preprocess_request_params(body[resource], convert_lists=False)
-    else:
-        body = preprocess_request_params(body, convert_lists=False)
-    return body
+            body[resource] = _preprocess_body_params(body[resource], is_resource=True)
+    return _preprocess_body_params(body)
+
+
+def _preprocess_body_params(params: RequestParams, is_resource: bool = False) -> RequestParams:
+    """Same as :py:func:`preprocess_request_params`, but keeps values JSON-native (booleans and
+    lists are not converted to strings)
+    """
+    params = normalize_rank_params(params)
+    params = validate_multiple_choice_params(params)
+    params = convert_pagination_params(params)
+    params = convert_datetime_params(params)
+    params = convert_observation_field_filters(params)
+    if not is_resource:
+        params = normalize_license_params(params)
+    params = strip_empty_values(params, keep_none=is_resource)
+    params, _ = split_common_params(params)
+    return params
 
 
 def preprocess_request_params(
@@ -96,6 +121,7 @@ def preprocess_request_params(
     params = convert_bool_params(params)
     params = convert_datetime_params(params)
     params = convert_observation_field_filters(params)
+    params = normalize_license_params(params)
     if convert_lists:
         params = convert_list_params(params)
     params = strip_empty_values(params)
@@ -182,6 +208,9 @@ def convert_observation_params_v2(
     """
     if params.get('observed_on'):
         params['observed_on_string'] = params.pop('observed_on')
+    # The API expects a comma-delimited string of tags
+    if isinstance(params.get('tag_list'), (list, tuple)):
+        params['tag_list'] = ','.join(params['tag_list'])
 
     # Split out photos and sounds to upload separately
     ofvs = convert_ofv_params(params)
@@ -321,11 +350,30 @@ def split_common_params(params: RequestParams) -> tuple[RequestParams, RequestPa
     return params, kwargs
 
 
-def strip_empty_values(values: dict) -> dict:
+def normalize_license_params(params: RequestParams) -> RequestParams:
+    """Convert license filter values to lowercase. The v2 API only accepts lowercase license codes,
+    and the v1 API is case-insensitive.
+    """
+    for k in LICENSE_PARAMS:
+        if isinstance(params.get(k), str):
+            params[k] = params[k].lower()
+        elif isinstance(params.get(k), (list, tuple)):
+            params[k] = [v.lower() for v in params[k]]
+    return params
+
+
+def strip_empty_values(values: dict, keep_none: bool = False) -> dict:
     """Remove any dict items with empty or ``None`` values.
     Observation field filters are an exception (e.g. ``field:foo=``).
+
+    Args:
+        keep_none: Keep ``None`` values (e.g., to send ``null`` in a request body to clear a field)
     """
-    return {k: v for k, v in values.items() if v or v in [False, 0, 0.0] or k.startswith('field:')}
+    return {
+        k: v
+        for k, v in values.items()
+        if v or v in [False, 0, 0.0] or k.startswith('field:') or (keep_none and v is None)
+    }
 
 
 def validate_multiple_choice_params(params: RequestParams) -> RequestParams:
@@ -388,6 +436,8 @@ def _validate_multiple_choice_param(
             return True
         if not isinstance(value, list):
             value = [value]
+        if key in LICENSE_PARAMS:
+            value = [v.upper() for v in value]
         return all(v in choices for v in value)
 
     def normalize(value):

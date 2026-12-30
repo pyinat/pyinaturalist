@@ -32,7 +32,7 @@ from pyinaturalist.controllers import (
 )
 from pyinaturalist.exceptions import AuthenticationError
 from pyinaturalist.models import T
-from pyinaturalist.request_params import get_valid_kwargs, strip_empty_values
+from pyinaturalist.request_params import get_valid_kwargs
 
 JWT_EXPIRY_BUFFER = timedelta(seconds=60)
 
@@ -158,9 +158,10 @@ class iNatClient:
         self, request_function, kwargs: RequestParams | None = None, auth: bool = False
     ) -> RequestParams:
         """Add any applicable client settings to request parameters before sending a request.
-        Explicit keyword arguments will override any client settings.
+        Explicit keyword arguments will override any client settings, except for ``None`` values.
+        Other ``None`` values are passed through (e.g., to clear a field when updating a resource).
         """
-        kwargs = strip_empty_values(kwargs or {})
+        kwargs = dict(kwargs or {})
         client_kwargs = {'dry_run': self.dry_run, 'session': self.session}
 
         # Add access token if needed
@@ -172,7 +173,8 @@ class iNatClient:
         # Add default request parameters if applicable
         client_kwargs.update(get_valid_kwargs(request_function, self.default_params))
         for k, v in client_kwargs.items():
-            kwargs.setdefault(k, v)
+            if kwargs.get(k) is None:
+                kwargs[k] = v
 
         # If we're directly calling a ClientSession method, we don't need to pass a session object
         if ismethod(request_function):

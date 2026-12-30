@@ -454,11 +454,20 @@ def update_observation(observation_id: int, **params) -> ListResponse:
     photos, sounds, photo_ids, params, kwargs = convert_observation_params(params)
     payload = {'observation': params}
 
-    # If adding photos by ID, they must be appended to the list of existing photo IDs
+    # If adding photos by ID, they must be appended to the list of existing photo IDs.
+    # Skip the cache to make sure the list of existing photos is current.
     if photo_ids:
         logger.info(f'Adding {len(photo_ids)} existing photos')
-        obs = get_observations_by_id(observation_id)['results'][0]
-        combined_photo_ids = [p['id'] for p in obs['photos']]
+        results = get_observations_by_id(
+            observation_id,
+            access_token=kwargs.get('access_token'),
+            session=kwargs.get('session'),
+            dry_run=kwargs.get('dry_run'),
+            force_refresh=True,
+        )['results']
+        # Results will be empty in dry-run mode
+        existing_photos = results[0]['photos'] if results else []
+        combined_photo_ids = [p['id'] for p in existing_photos]
         combined_photo_ids.extend(ensure_list(photo_ids))
         payload['local_photos'] = {str(observation_id): combined_photo_ids}
         kwargs.pop('ignore_photos', None)
@@ -514,8 +523,10 @@ def upload(
     Returns:
         Information about the uploaded file(s)
     """
-    params['raise_for_status'] = False
     session = params.pop('session', None)
+    # Common args (access_token, dry_run, timeout, etc.) to also pass to update_observation()
+    update_params = dict(params)
+    params['raise_for_status'] = False
     responses = []
     photos, sounds = ensure_list(photos), ensure_list(sounds)
     logger.info(f'Uploading {len(photos)} photos and {len(sounds)} sounds')
@@ -539,19 +550,19 @@ def upload(
         responses.append(response)
 
     # Attach previously uploaded photos by ID
+    update_result = None
     if photo_ids:
-        response = update_observation(
-            observation_id,
-            photo_ids=photo_ids,
-            session=session,
-            access_token=params.get('access_token', None),
+        update_result = update_observation(
+            observation_id, photo_ids=photo_ids, session=session, **update_params
         )
-        responses.append(response)
 
     # Wait until all uploads complete to raise errors for any failed uploads
     for response in responses:
         response.raise_for_status()
-    return [response.json() for response in responses]
+    results = [response.json() for response in responses]
+    if update_result is not None:
+        results.append(update_result)
+    return results
 
 
 @document_request_params(docs._observation_id, docs._access_token)
