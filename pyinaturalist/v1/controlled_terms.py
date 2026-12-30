@@ -67,9 +67,15 @@ def get_controlled_terms_for_taxon(taxon_id: int, **params) -> JsonResponse:
     Raises:
         :py:exc:`.TaxonNotFound`: If an invalid ``taxon_id`` is specified
     """
-    response = get(f'{API_V1}/controlled_terms/for_taxon', taxon_id=taxon_id, **params)
+    response = get(
+        f'{API_V1}/controlled_terms/for_taxon',
+        taxon_id=taxon_id,
+        raise_for_status=False,
+        **params,
+    )
 
     # This endpoint returns a 422 if the specified taxon does not exist
     if response.status_code in (404, 422):
         raise TaxonNotFound(response=response)
+    response.raise_for_status()
     return response.json()

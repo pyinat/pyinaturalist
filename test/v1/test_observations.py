@@ -381,12 +381,30 @@ def test_upload(requests_mock):
     assert response[1]['sound']['file_content_type'] == 'audio/mpeg'
 
 
-@patch('pyinaturalist.v1.observations.update_observation')
-def test_upload__with_photo_ids(mock_update_observation):
-    upload(1234, access_token='token', photo_ids=[5678])
-    mock_update_observation.assert_called_with(
-        1234, access_token='token', session=None, photo_ids=[5678]
+def test_upload__with_photo_ids(requests_mock):
+    requests_mock.get(
+        f'{API_V1}/observations/1234',
+        json={'results': [{'photos': [{'id': 1234}]}], 'total_results': 1},
+        status_code=200,
     )
+    requests_mock.put(
+        f'{API_V1}/observations/1234',
+        json=SAMPLE_DATA['update_observation_result'],
+        status_code=200,
+    )
+
+    response = upload(1234, access_token='token', photo_ids=[5678])
+    assert response == SAMPLE_DATA['update_observation_result']
+
+    get_request, put_request = requests_mock.request_history
+    assert get_request.headers['Authorization'] == 'Bearer token'
+    assert put_request.json()['local_photos'] == {'1234': [1234, 5678]}
+
+
+def test_upload__with_photo_ids__dry_run(requests_mock):
+    response = upload(1234, access_token='token', photo_ids=[5678], dry_run=True)
+    assert response == []
+    assert requests_mock.call_count == 0
 
 
 def test_delete_observation(requests_mock):

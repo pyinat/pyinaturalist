@@ -1,4 +1,8 @@
+import pytest
+from requests import HTTPError
+
 from pyinaturalist.constants import API_V1
+from pyinaturalist.exceptions import TaxonNotFound
 from pyinaturalist.v1 import get_controlled_terms
 from test.sample_data import SAMPLE_DATA
 
@@ -38,3 +42,16 @@ def test_get_controlled_terms_for_taxon(requests_mock):
     assert len(first_result['values']) == 3
     assert first_result['values'][0]['id'] == 10
     assert first_result['values'][0]['label'] == 'Female'
+
+
+@pytest.mark.parametrize('status_code', [404, 422])
+def test_get_controlled_terms_for_taxon__not_found(requests_mock, status_code):
+    requests_mock.get(f'{API_V1}/controlled_terms/for_taxon', status_code=status_code)
+    with pytest.raises(TaxonNotFound):
+        get_controlled_terms(12345)
+
+
+def test_get_controlled_terms_for_taxon__other_error(requests_mock):
+    requests_mock.get(f'{API_V1}/controlled_terms/for_taxon', status_code=500)
+    with pytest.raises(HTTPError):
+        get_controlled_terms(47651)

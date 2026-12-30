@@ -36,6 +36,7 @@ from urllib3.util.timeout import _DEFAULT_TIMEOUT as _UNSET
 from urllib3.util.timeout import _TYPE_TIMEOUT as TimeoutType
 
 from pyinaturalist.constants import (
+    API_V0,
     CACHE_EXPIRATION,
     CACHE_FILE,
     CONNECT_TIMEOUT,
@@ -204,7 +205,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
     ) -> Request:
         """Translate pyinaturalist-specific options into standard request arguments"""
         # Prepare request params and URL
-        params = preprocess_request_params(params)
+        params = preprocess_request_params(params, uppercase_licenses=url.startswith(API_V0))
         url = convert_url_ids(url, ids, allow_str_ids)
 
         # Set auth header

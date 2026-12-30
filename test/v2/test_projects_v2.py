@@ -306,3 +306,15 @@ def test_project_observation__dry_run(mock_send, monkeypatch, observation_id, en
     assert response is not None
     delete_project_observation(2420, observation_id, access_token='token', dry_run=dry_run)
     mock_send.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    'rule_details, expected_param',
+    [(True, 'true'), (False, None), (None, None)],
+)
+def test_get_projects_by_id__rule_details(requests_mock, rule_details, expected_param):
+    """v2 only accepts rule_details=true, so a false value should not be sent"""
+    requests_mock.get(f'{API_V2}/projects/8348', json=SAMPLE_DATA['get_projects_by_id'])
+    get_projects_by_id(8348, rule_details=rule_details)
+    query = requests_mock.request_history[0].qs
+    assert query.get('rule_details') == ([expected_param] if expected_param else None)

@@ -8,6 +8,7 @@ import urllib3.util.retry
 from keyring.errors import KeyringError
 from requests import ConnectionError, HTTPError, Response
 from requests.exceptions import RetryError
+from requests_cache import BaseCache
 
 from pyinaturalist.client import ClientSession
 from pyinaturalist.client.oauth import (
@@ -19,9 +20,17 @@ from pyinaturalist.client.oauth import (
     validate_token,
 )
 from pyinaturalist.client.oauth_callback import CallbackResult
-from pyinaturalist.constants import API_V0, KEYRING_KEY
+from pyinaturalist.constants import API_V0, API_V1, KEYRING_KEY
 from pyinaturalist.exceptions import AuthenticationError
-from test.conftest import MOCK_CREDS_ENV, MOCK_CREDS_OAUTH, load_sample_data, make_jwt
+from test.conftest import (
+    MOCK_CREDS_ENV,
+    MOCK_CREDS_OAUTH,
+    load_sample_data,
+    make_jwt,
+)
+from test.conftest import (
+    TestSession as _TestSession,
+)
 
 token_accepted_json = load_sample_data('get_access_token.json')
 token_rejected_json = load_sample_data('get_access_token_401.json')
@@ -35,6 +44,9 @@ JWT_RESPONSE_200.status_code = 200
 JWT_RESPONSE_200._content = json.dumps(jwt_json).encode()
 JWT_RESPONSE_401 = Response()
 JWT_RESPONSE_401.status_code = 401
+JWT_RESPONSE_NO_TOKEN = Response()
+JWT_RESPONSE_NO_TOKEN.status_code = 200
+JWT_RESPONSE_NO_TOKEN._content = b'{}'
 NOT_CACHED_RESPONSE = Response()
 NOT_CACHED_RESPONSE.status_code = 504
 
@@ -82,8 +94,8 @@ def test_get_access_token__jwt_false_ignores_cached_jwt(mock_get_jwt, requests_m
         'valid_username', 'valid_password', 'valid_app_id', 'valid_app_secret', jwt=False
     )
     assert token == OAUTH_ACCESS_TOKEN
-    # Only one _get_jwt call (the cache probe); no second call to fetch a JWT
-    mock_get_jwt.assert_called_once()
+    # No cache lookup and no JWT fetch
+    mock_get_jwt.assert_not_called()
 
 
 @patch.dict(os.environ, MOCK_CREDS_ENV)
@@ -160,7 +172,7 @@ def test_get_access_token__invalid_creds(mock_get_jwt, requests_mock):
 
 
 @patch.dict(os.environ, {}, clear=True)
-@patch('pyinaturalist.client.oauth._get_jwt', side_effect=[NOT_CACHED_RESPONSE, JWT_RESPONSE_200])
+@patch('pyinaturalist.client.oauth._get_jwt', return_value=JWT_RESPONSE_200)
 def test_get_access_token__refresh(mock_get_jwt, requests_mock):
     """refresh=True bypasses the cache and passes refresh=True to the JWT fetch."""
     requests_mock.post(f'{API_V0}/oauth/token', json=token_accepted_json, status_code=200)
@@ -169,7 +181,9 @@ def test_get_access_token__refresh(mock_get_jwt, requests_mock):
         'valid_username', 'valid_password', 'valid_app_id', 'valid_app_secret', refresh=True
     )
     assert token == JWT_API_TOKEN
-    assert mock_get_jwt.call_args_list[1].kwargs.get('refresh') is True
+    # Skips the cache lookup, and only fetches a new JWT
+    mock_get_jwt.assert_called_once()
+    assert mock_get_jwt.call_args.kwargs.get('refresh') is True
 
 
 @patch.dict(os.environ, {}, clear=True)
@@ -180,6 +194,45 @@ def test_get_access_token__jwt_fetch_failure(mock_get_jwt, requests_mock):
 
     with pytest.raises(HTTPError):
         get_access_token('valid_username', 'valid_password', 'valid_app_id', 'valid_app_secret')
+
+
+@patch.dict(os.environ, {}, clear=True)
+@patch('pyinaturalist.client.oauth._get_jwt', return_value=NOT_CACHED_RESPONSE)
+@pytest.mark.parametrize(
+    'status_code, json_body, expected_exc',
+    [
+        (401, token_rejected_json, AuthenticationError),
+        (400, {'error': 'invalid_grant'}, AuthenticationError),
+        (200, {'unexpected': 'response'}, AuthenticationError),
+        (403, {'error': 'forbidden'}, AuthenticationError),
+        (404, {}, HTTPError),
+        (500, {}, HTTPError),
+    ],
+)
+def test_get_access_token__token_exchange_errors(
+    mock_get_jwt, requests_mock, status_code, json_body, expected_exc
+):
+    """A rejected token request or a response with no token raises AuthenticationError;
+    other errors (e.g., not found, server errors) raise a plain HTTPError"""
+    requests_mock.post(f'{API_V0}/oauth/token', json=json_body, status_code=status_code)
+
+    with pytest.raises(expected_exc) as exc_info:
+        get_access_token('username', 'password', 'app_id', 'app_secret', jwt=False)
+    if expected_exc is HTTPError:
+        assert not isinstance(exc_info.value, AuthenticationError)
+
+
+@patch.dict(os.environ, {}, clear=True)
+@patch(
+    'pyinaturalist.client.oauth._get_jwt',
+    side_effect=[NOT_CACHED_RESPONSE, JWT_RESPONSE_NO_TOKEN],
+)
+def test_get_access_token__jwt_response_missing_token(mock_get_jwt, requests_mock):
+    """A JWT response without an api_token raises AuthenticationError"""
+    requests_mock.post(f'{API_V0}/oauth/token', json=token_accepted_json, status_code=200)
+
+    with pytest.raises(AuthenticationError, match='api_token'):
+        get_access_token('username', 'password', 'app_id', 'app_secret')
 
 
 @pytest.mark.enable_client_session
@@ -282,14 +335,30 @@ def test_get_access_token_via_auth_code__oob(mock_input, mock_browser, mock_get_
     'pyinaturalist.client.oauth_callback.get_auth_code_via_server',
     return_value=_make_server_result('mock_auth_code'),
 )
+def test_get_access_token_via_auth_code__exchange_rejected(
+    mock_server, mock_get_jwt, requests_mock
+):
+    """A rejected authorization code exchange raises AuthenticationError"""
+    requests_mock.post(f'{API_V0}/oauth/token', json={'error': 'invalid_grant'}, status_code=400)
+
+    with pytest.raises(AuthenticationError, match='invalid_grant'):
+        get_access_token_via_auth_code(app_id='valid_app_id')
+
+
+@patch.dict(os.environ, {}, clear=True)
+@patch('pyinaturalist.client.oauth._get_jwt', return_value=NOT_CACHED_RESPONSE)
+@patch(
+    'pyinaturalist.client.oauth_callback.get_auth_code_via_server',
+    return_value=_make_server_result('mock_auth_code'),
+)
 def test_get_access_token_via_auth_code__oauth(mock_server, mock_get_jwt, requests_mock):
     """jwt=False returns the raw OAuth access token, not a JWT."""
     requests_mock.post(f'{API_V0}/oauth/token', json=token_accepted_json, status_code=200)
 
     token = get_access_token_via_auth_code(app_id='valid_app_id', jwt=False)
     assert token == OAUTH_ACCESS_TOKEN
-    # Only one _get_jwt call (the cache probe); no second call to fetch a JWT
-    mock_get_jwt.assert_called_once()
+    # No cache lookup and no JWT fetch
+    mock_get_jwt.assert_not_called()
 
 
 @patch.dict(os.environ, {}, clear=True)
@@ -314,12 +383,12 @@ def test_get_access_token_via_auth_code__jwt_false_ignores_cached_jwt(
 
     token = get_access_token_via_auth_code(app_id='valid_app_id', jwt=False)
     assert token == OAUTH_ACCESS_TOKEN
-    # Only one _get_jwt call (the cache probe); no second call to fetch a JWT
-    mock_get_jwt.assert_called_once()
+    # No cache lookup and no JWT fetch
+    mock_get_jwt.assert_not_called()
 
 
 @patch.dict(os.environ, {}, clear=True)
-@patch('pyinaturalist.client.oauth._get_jwt', side_effect=[NOT_CACHED_RESPONSE, JWT_RESPONSE_200])
+@patch('pyinaturalist.client.oauth._get_jwt', return_value=JWT_RESPONSE_200)
 @patch(
     'pyinaturalist.client.oauth_callback.get_auth_code_via_server',
     return_value=_make_server_result('mock_auth_code'),
@@ -330,7 +399,9 @@ def test_get_access_token_via_auth_code__refresh(mock_server, mock_get_jwt, requ
 
     token = get_access_token_via_auth_code(app_id='valid_app_id', refresh=True)
     assert token == JWT_API_TOKEN
-    assert mock_get_jwt.call_args_list[1].kwargs.get('refresh') is True
+    # Skips the cache lookup, and only fetches a new JWT
+    mock_get_jwt.assert_called_once()
+    assert mock_get_jwt.call_args.kwargs.get('refresh') is True
 
 
 @patch.dict(os.environ, {}, clear=True)
@@ -486,6 +557,32 @@ def test_validate_token__other_http_error_propagates(response_code):
         mock_get.return_value.status_code = response_code
         with pytest.raises(HTTPError):
             validate_token('token')
+
+
+def test_validate_token__bypasses_cache(requests_mock):
+    """A cached /users/me response for another token must not make an invalid token look
+    valid, and validating a token must not write to the cache"""
+    session = _TestSession()
+    session.cache = BaseCache()  # Enable in-memory caching
+    url = f'{API_V1}/users/me'
+    requests_mock.get(
+        url,
+        [
+            {'json': {}, 'status_code': 200},
+            {'status_code': 401},
+            {'json': {}, 'status_code': 200},
+        ],
+    )
+
+    # Cache a response from another token
+    session.get(url, access_token='other_token')
+    assert len(list(session.cache.responses.keys())) == 1
+
+    with patch('pyinaturalist.client.oauth.get_local_session', return_value=session):
+        assert validate_token('invalid_token') is False
+        session.cache.clear()
+        assert validate_token('valid_token') is True
+    assert len(list(session.cache.responses.keys())) == 0
 
 
 def test_validate_token__retry_error_propagates():

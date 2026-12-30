@@ -1,4 +1,5 @@
 import json
+from inspect import signature
 from io import BytesIO
 from unittest.mock import patch
 
@@ -222,6 +223,18 @@ def test_create_observation(requests_mock):
     assert response['id'] == 123456
 
 
+def test_create_observation__license(requests_mock):
+    """License should be sent uppercase, regardless of input case"""
+    requests_mock.post(
+        f'{API_V2}/observations',
+        json={'total_results': 1, 'results': [{'uuid': '53411fc2-bdf0-434e-afce-4dac33970173'}]},
+        status_code=200,
+    )
+
+    create_observation(species_guess='Pieris rapae', license='cc-by-nc', access_token='token')
+    assert requests_mock.last_request.json()['observation']['license'] == 'CC-BY-NC'
+
+
 @patch('pyinaturalist.v2.observations.upload')
 @patch('pyinaturalist.v2.observations.post')
 def test_create_observation__with_files(mock_post, mock_upload):
@@ -370,3 +383,11 @@ def test_delete_observation__not_found(requests_mock):
     requests_mock.delete(f'{API_V2}/observations/{test_uuid}', status_code=404)
     with pytest.raises(ObservationNotFound):
         delete_observation(observation_uuid=test_uuid, access_token='token')
+
+
+@pytest.mark.parametrize('function', [create_observation, update_observation])
+def test_create_update_observation__signature(function):
+    """v2 create/update should not include v1-only params rejected by the v2 schema"""
+    params = signature(function).parameters
+    assert 'species_guess' in params
+    assert not {'flickr_photos', 'picasa_photos', 'facebook_photos'} & set(params)

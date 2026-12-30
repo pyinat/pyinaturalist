@@ -291,9 +291,9 @@ class Taxon(BaseModel):
         self._indent_level = value
 
     @property
-    def gbif_url(self) -> str:
-        """URL for the GBIF info page for this taxon"""
-        return f'{GBIF_TAXON_BASE_URL}/{self.gbif_id}'
+    def gbif_url(self) -> str | None:
+        """URL for the GBIF info page for this taxon, if it has a GBIF ID"""
+        return f'{GBIF_TAXON_BASE_URL}/{self.gbif_id}' if self.gbif_id else None
 
     @property
     def parent(self) -> Optional['Taxon']:

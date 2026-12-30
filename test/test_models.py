@@ -1159,6 +1159,9 @@ def test_taxon__properties():
     assert taxon.gbif_url == f'{GBIF_TAXON_BASE_URL}/12345'
     assert isinstance(taxon.parent, Taxon) and taxon.parent.id == 53850
 
+    taxon.gbif_id = None
+    assert taxon.gbif_url is None
+
 
 def test_taxon_properties__partial():
     taxon = Taxon.from_json(j_taxon_2_partial)

@@ -5,7 +5,7 @@ from pyinaturalist.constants import API_V2, JsonResponse, MultiInt, RequestParam
 from pyinaturalist.converters import convert_all_timestamps, ensure_list
 from pyinaturalist.docs import document_request_params
 from pyinaturalist.docs import templates as docs
-from pyinaturalist.request_params import convert_rank_range
+from pyinaturalist.request_params import COMMON_PARAMS, convert_rank_range
 
 
 @document_request_params(
@@ -116,11 +116,9 @@ def get_taxa_by_id(
 
     n_ids = len(ensure_list(taxon_id))
     if params.get('fields') not in ['all', None] or n_ids > 30:
-        body = dict(params)
-        body['id'] = taxon_id
-        query_params = {k: body.pop(k) for k in ['page', 'per_page'] if k in body}
+        body, kwargs = _split_post_params({**params, 'id': taxon_id})
         headers = {'X-HTTP-Method-Override': 'GET'}
-        taxa = post(f'{API_V2}/taxa', headers=headers, json=body, **query_params).json()
+        taxa = post(f'{API_V2}/taxa', headers=headers, json=body, **kwargs).json()
     else:
         taxa = get(f'{API_V2}/taxa', ids=taxon_id, **params).json()
 
@@ -157,8 +155,8 @@ def get_taxa_autocomplete(**params) -> JsonResponse:
 
     if params.get('fields') not in ['all', None]:
         headers = {'X-HTTP-Method-Override': 'GET'}
-        body = params
-        return post(f'{API_V2}/taxa/autocomplete', headers=headers, json=body).json()
+        body, kwargs = _split_post_params(params)
+        return post(f'{API_V2}/taxa/autocomplete', headers=headers, json=body, **kwargs).json()
     else:
         return get(f'{API_V2}/taxa/autocomplete', **params).json()
 
@@ -195,8 +193,8 @@ def get_taxa_iconic(**params) -> JsonResponse:
 
     if params.get('fields') not in ['all', None]:
         headers = {'X-HTTP-Method-Override': 'GET'}
-        body = params
-        return post(f'{API_V2}/taxa/iconic', headers=headers, json=body).json()
+        body, kwargs = _split_post_params(params)
+        return post(f'{API_V2}/taxa/iconic', headers=headers, json=body, **kwargs).json()
     else:
         return get(f'{API_V2}/taxa/iconic', **params).json()
 
@@ -211,8 +209,7 @@ def _get_taxa(params: RequestParams) -> JsonResponse:
 def _get_post_taxa(params: RequestParams) -> JsonResponse:
     """Use POST method to get taxa with selection of return fields."""
     headers = {'X-HTTP-Method-Override': 'GET'}
-    body = params
-    query_params = {k: body.pop(k) for k in ['page', 'per_page'] if k in body}
+    body, query_params = _split_post_params(params)
     if query_params.get('page') == 'all':
         return paginate_all(
             post,
@@ -225,6 +222,20 @@ def _get_post_taxa(params: RequestParams) -> JsonResponse:
     else:
         return post(f'{API_V2}/taxa', headers=headers, json=body, **query_params).json()
 
+
+def _split_post_params(params: RequestParams) -> tuple[RequestParams, RequestParams]:
+    """Split params for a POST request (with ``X-HTTP-Method-Override: GET``) into the request
+    body and kwargs for the request function. Common kwargs (access_token, session, dry_run,
+    etc.) must be passed as real kwargs, not left in the body, or they'll be silently stripped
+    out and never sent at all.
+    """
+    body = dict(params)
+    kwargs = {k: body.pop(k) for k in POST_PASSTHROUGH_PARAMS if k in body}
+    return body, kwargs
+
+
+# Params to pass as kwargs to the request function instead of in a POST request body
+POST_PASSTHROUGH_PARAMS = ['page', 'per_page', 'refresh', 'force_refresh', *COMMON_PARAMS]
 
 # The full `fields` value to request all taxa details
 ALL_TAXA_FIELDS = {
