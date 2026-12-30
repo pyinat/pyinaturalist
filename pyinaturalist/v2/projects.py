@@ -1,8 +1,10 @@
 from copy import deepcopy
 
-from pyinaturalist.client import delete, get, paginate_all, post
+from pyinaturalist.client import delete, get, get_local_session, paginate_all, post
+from pyinaturalist.client.session import is_dry_run_enabled
 from pyinaturalist.constants import (
     API_V2,
+    MAX_IDS_PER_REQUEST,
     PROJECT_ORDER_BY_PROPERTIES,
     IntOrStr,
     JsonResponse,
@@ -14,7 +16,7 @@ from pyinaturalist.converters import convert_all_coordinates, convert_all_timest
 from pyinaturalist.docs import document_request_params
 from pyinaturalist.docs import templates as docs
 from pyinaturalist.exceptions import ObservationNotFound
-from pyinaturalist.request_params import validate_multiple_choice_param
+from pyinaturalist.request_params import COMMON_PARAMS, validate_multiple_choice_param
 from pyinaturalist.v2.observations import get_observations
 
 
@@ -82,6 +84,7 @@ def get_projects(**params) -> JsonResponse:
 def get_projects_by_id(
     project_id: MultiInt,
     rule_details: bool | None = None,
+    force_refresh: bool = False,
     **params,
 ) -> JsonResponse:
     """Get one or more projects by ID
@@ -108,20 +111,23 @@ def get_projects_by_id(
         project_id: Get projects with this ID. Multiple values are allowed.
         rule_details: Return more information about project rules, for example return a full taxon
             object instead of simply an ID
+        force_refresh: Force a refresh of the project record from the API, bypassing both the local
+            and CDN caches
 
     Returns:
         Response dict containing project records
     """
+    # If needed, invalidate CDN cache to ensure a fresh response
+    if force_refresh:
+        session = params.get('session') or get_local_session()
+        params.update(session.get_refresh_params(f'/projects/{project_id}'))
+
     params['rule_details'] = rule_details
     params = _convert_fields(params)
 
     n_ids = len(ensure_list(project_id))
-    if params.get('fields') not in ['all', None] or n_ids > 30:
-        body = dict(params)
-        body['id'] = project_id
-        query_params = {k: body.pop(k) for k in ['page', 'per_page'] if k in body}
-        headers = {'X-HTTP-Method-Override': 'GET'}
-        projects = post(f'{API_V2}/projects', headers=headers, json=body, **query_params).json()
+    if params.get('fields') not in ['all', None] or n_ids > MAX_IDS_PER_REQUEST:
+        projects = _get_post_projects({**params, 'id': project_id})
     else:
         projects = get(f'{API_V2}/projects', ids=project_id, **params).json()
 
@@ -153,7 +159,10 @@ def add_project_observation(project_id: int, observation_id: IntOrStr, **params)
     Returns:
         Response dict containing the newly created project observation record
     """
-    if not isinstance(observation_id, str):
+    # 'fields' isn't meaningful here; drop it so it can't collide with the fixed field
+    # selection used for the observation lookup below
+    params.pop('fields', None)
+    if _needs_id_lookup(observation_id) and not _is_dry_run(params):
         observation = _get_observation(observation_id, fields={'uuid': True}, **params)
         observation_id = observation['uuid']
 
@@ -163,7 +172,7 @@ def add_project_observation(project_id: int, observation_id: IntOrStr, **params)
 
 
 @document_request_params(docs._access_token)
-def delete_project_observation(project_id: int, observation_id: IntOrStr, **params):
+def delete_project_observation(project_id: int, observation_id: IntOrStr, **params) -> None:
     """Remove an observation from a project
 
     .. rubric:: Notes
@@ -189,6 +198,13 @@ def delete_project_observation(project_id: int, observation_id: IntOrStr, **para
         :py:exc:`.ObservationNotFound` if the requested observation doesn't exist
         :py:exc:`ValueError` if the observation is not in the specified project
     """
+    # 'fields' isn't meaningful here; drop it so it can't collide with the fixed field
+    # selection used for the observation lookup below
+    params.pop('fields', None)
+    if _is_dry_run(params):
+        delete(f'{API_V2}/project_observations/{DRY_RUN_PLACEHOLDER_UUID}', **params)
+        return
+
     fields = {'project_observations': {'uuid': True, 'project': {'id': True}}}
     observation = _get_observation(observation_id, fields=fields, **params)
     project_observations = [
@@ -202,12 +218,24 @@ def delete_project_observation(project_id: int, observation_id: IntOrStr, **para
     delete(f'{API_V2}/project_observations/{project_observations[0]["uuid"]}', **params)
 
 
+def _needs_id_lookup(observation_id: IntOrStr) -> bool:
+    """Check whether ``observation_id`` needs a lookup request to resolve it to a UUID, i.e. it's
+    numeric rather than an already-resolved UUID string
+    """
+    return isinstance(observation_id, int) or observation_id.isdigit()
+
+
+def _is_dry_run(params: RequestParams) -> bool:
+    """Check whether write requests will be mocked. If so, the observation lookup (which is sent as a
+    POST request) would also be mocked and return no results, so it should be skipped.
+    """
+    return bool(params.get('dry_run')) or is_dry_run_enabled('POST')
+
+
 def _get_observation(observation_id: IntOrStr, fields: dict, **params) -> ResponseResult:
     """Get a single observation by either numeric ID or UUID, with the specified return fields"""
-    id_param = (
-        {'uuid': observation_id} if isinstance(observation_id, str) else {'id': observation_id}
-    )
-    response = get_observations(**id_param, fields=fields, **params)
+    # The v2 `id` param accepts either numeric IDs or UUIDs
+    response = get_observations(id=observation_id, fields=fields, **params)
     if not response['results']:
         raise ObservationNotFound(f'Observation not found: {observation_id}')
     return response['results'][0]
@@ -240,7 +268,15 @@ def _get_post_projects(params: RequestParams) -> JsonResponse:
     """Use POST method to get projects with selection of return fields."""
     headers = {'X-HTTP-Method-Override': 'GET'}
     body = params
-    query_params = {k: body.pop(k) for k in ['page', 'per_page'] if k in body}
+    # Common kwargs (access_token, session, dry_run, etc.) must be passed as real kwargs, not
+    # left in the body, or they'll be silently stripped out and never sent at all
+    #
+    # Note: page-based pagination is intentional here (not method='id'). Unlike /observations
+    # and /taxa, the /projects endpoint doesn't support id_above/id_below or order_by=id.
+    # Cache options and the CDN cache-busting param `v` (see ClientSession.get_refresh_params())
+    # also need to be passed as kwargs, not sent in the body
+    passthrough = ['page', 'per_page', 'refresh', 'force_refresh', 'v', *COMMON_PARAMS]
+    query_params = {k: body.pop(k) for k in passthrough if k in body}
     if query_params.get('page') == 'all':
         return paginate_all(
             post,
@@ -252,6 +288,9 @@ def _get_post_projects(params: RequestParams) -> JsonResponse:
     else:
         return post(f'{API_V2}/projects', headers=headers, json=body, **query_params).json()
 
+
+# Stands in for a project observation UUID in dry-run mode, when it can't be looked up
+DRY_RUN_PLACEHOLDER_UUID = '00000000-0000-0000-0000-000000000000'
 
 # Minimal user fields to include in nested user records
 _USER_FIELDS = {

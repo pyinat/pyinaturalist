@@ -1,9 +1,14 @@
+from logging import getLogger
+
+from requests import HTTPError
+
 from pyinaturalist.client import Paginator
 from pyinaturalist.constants import IntOrStr, ListResponse, MultiInt, MultiIntOrStr
 from pyinaturalist.controllers import BaseController
 from pyinaturalist.converters import ensure_list
 from pyinaturalist.docs import copy_doc_signature
 from pyinaturalist.docs import templates as docs
+from pyinaturalist.exceptions import ObservationNotFound
 from pyinaturalist.models import Project
 from pyinaturalist.v1 import add_project_users, delete_project_users, update_project
 from pyinaturalist.v2 import (
@@ -12,6 +17,8 @@ from pyinaturalist.v2 import (
     get_projects,
     get_projects_by_id,
 )
+
+logger = getLogger(__name__)
 
 
 class ProjectController(BaseController):
@@ -43,7 +50,7 @@ class ProjectController(BaseController):
         Args:
             project_ids: One or more numeric project IDs
         """
-        params.setdefault('fields', 'all')
+        _set_default_fields(params)
         return self.client.paginate(get_projects_by_id, Project, project_id=project_ids, **params)
 
     @copy_doc_signature(docs._projects_params)
@@ -67,7 +74,7 @@ class ProjectController(BaseController):
             >>>     order_by='distance',
             >>> )
         """
-        params.setdefault('fields', 'all')
+        _set_default_fields(params)
         return self.client.paginate(get_projects, Project, **params)
 
     def add_observations(
@@ -90,6 +97,9 @@ class ProjectController(BaseController):
         Args:
             project_id: ID of project to add onto
             observation_ids: One or more observation IDs or UUIDs to add
+
+        Returns:
+            The newly created project observation record for each observation
         """
         responses = []
         for observation_id in ensure_list(observation_ids):
@@ -100,10 +110,13 @@ class ProjectController(BaseController):
                 auth=True,
                 **params,
             )
-            responses.append(response)
+            # Unwrap the single created record (absent in dry-run mode)
+            responses.extend(response['results'])
         return responses
 
-    def delete_observations(self, project_id: int, observation_ids: MultiIntOrStr, **params):
+    def delete_observations(
+        self, project_id: int, observation_ids: MultiIntOrStr, **params
+    ) -> None:
         """Remove one or more observations from a project
 
         .. rubric:: Notes
@@ -115,6 +128,9 @@ class ProjectController(BaseController):
           observations based on their rules, and cannot have observations removed manually.
         * An extra request will be made for each observation to look up its project observation
           record.
+        * If an observation can't be removed (for example, it isn't in the project), a warning is
+          logged and the remaining observations are still processed. Authentication errors are
+          raised immediately.
 
         Example:
             >>> client.projects.delete_observations(24237, '53411fc2-bdf0-434e-afce-4dac33970173')
@@ -124,13 +140,20 @@ class ProjectController(BaseController):
             observation_ids: One or more observation IDs or UUIDs to remove
         """
         for observation_id in ensure_list(observation_ids):
-            self.client.request(
-                delete_project_observation,
-                project_id=project_id,
-                observation_id=observation_id,
-                auth=True,
-                **params,
-            )
+            try:
+                self.client.request(
+                    delete_project_observation,
+                    project_id=project_id,
+                    observation_id=observation_id,
+                    auth=True,
+                    **params,
+                )
+            except (HTTPError, ObservationNotFound, ValueError) as e:
+                if _is_auth_error(e):
+                    raise
+                logger.warning(
+                    f'Failed to remove observation {observation_id} from project {project_id}: {e}'
+                )
 
     @copy_doc_signature(docs._project_update_params)
     def update(self, project_id: IntOrStr, **params) -> Project:
@@ -203,3 +226,17 @@ class ProjectController(BaseController):
             delete_project_users, project_id, user_ids, auth=True, **params
         )
         return Project.from_json(response)
+
+
+def _is_auth_error(error: Exception) -> bool:
+    """Check if an error is due to invalid credentials or insufficient permissions, which would
+    also apply to any remaining requests
+    """
+    response = getattr(error, 'response', None)
+    return response is not None and response.status_code in (401, 403)
+
+
+def _set_default_fields(params: dict) -> None:
+    """Request all fields by default, unless a field selection was specified"""
+    if 'fields' not in params and 'except_fields' not in params:
+        params['fields'] = 'all'
