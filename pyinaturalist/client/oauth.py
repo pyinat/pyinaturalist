@@ -10,6 +10,7 @@ from os import getenv
 from keyring import get_password, set_password
 from keyring.errors import KeyringError
 from requests import HTTPError, Response
+from requests_cache import DO_NOT_CACHE
 
 from pyinaturalist.client.oauth_callback import (
     _build_token_payload,
@@ -76,11 +77,11 @@ def get_access_token(
 
         >>> from pyinaturalist import get_access_token
         >>> access_token = get_access_token(
-        >>>     username='my_inaturalist_username',
-        >>>     password='my_inaturalist_password',
-        >>>     app_id='33f27dc63bdf27f4ca6cd95dd9dcd5df',
-        >>>     app_secret='bbce628be722bfe2abd5fc566ba83de4',
-        >>> )
+        ...     username='my_inaturalist_username',
+        ...     password='my_inaturalist_password',
+        ...     app_id='33f27dc63bdf27f4ca6cd95dd9dcd5df',
+        ...     app_secret='bbce628be722bfe2abd5fc566ba83de4',
+        ... )
 
         With environment variables or keyring configured:
 
@@ -91,9 +92,9 @@ def get_access_token(
 
         >>> import requests
         >>> requests.get(
-        >>>     'https://www.inaturalist.org/observations/1234',
-        >>>      headers={'Authorization': f'Bearer {access_token}'},
-        >>> )
+        ...     'https://www.inaturalist.org/observations/1234',
+        ...     headers={'Authorization': f'Bearer {access_token}'},
+        ... )
 
     Args:
         username: iNaturalist username (same as the one you use to login on inaturalist.org)
@@ -104,11 +105,12 @@ def get_access_token(
         refresh: Do not use any cached tokens, even if they are not expired
 
     Raises:
-        :py:exc:`requests.HTTPError`: (401) if credentials are invalid
-        :py:exc:`.AuthenticationError`: if required credentials are missing
+        :py:exc:`.AuthenticationError`: if required credentials are missing, the credentials
+            are rejected, or the server response does not contain a token
+        :py:exc:`requests.HTTPError`: for any other error response (e.g., 5xx)
     """
-    session, cached = _get_cached_jwt(refresh)
-    if cached and jwt:
+    session = get_local_session()
+    if jwt and not refresh and (cached := _get_cached_jwt(session)):
         return cached
 
     # Otherwise check for credentials in either args or environment variables
@@ -128,16 +130,7 @@ def get_access_token(
         else:
             raise AuthenticationError('Not all authentication parameters were provided')
 
-    # Get OAuth access token
-    response = session.post(f'{API_V0}/oauth/token', json=payload)
-    access_token = response.json()['access_token']
-
-    # If specified, use OAuth token to get (and cache) a JWT
-    if jwt:
-        response = _get_jwt(session, access_token, refresh=refresh)
-        response.raise_for_status()
-        access_token = response.json()['api_token']
-    return access_token
+    return _exchange_token(session, payload, jwt=jwt, refresh=refresh)
 
 
 def get_access_token_via_auth_code(
@@ -210,10 +203,12 @@ def get_access_token_via_auth_code(
 
     Raises:
         :py:exc:`.AuthenticationError`: if credentials are missing, the user does not
-            authorize in time, or the token exchange fails.
+            authorize in time, the token exchange is rejected, or the server response does not
+            contain a token
+        :py:exc:`requests.HTTPError`: for any other error response (e.g., 5xx)
     """
-    session, cached = _get_cached_jwt(refresh)
-    if cached and jwt:
+    session = get_local_session()
+    if jwt and not refresh and (cached := _get_cached_jwt(session)):
         return cached
 
     app_id, app_secret = _resolve_auth_code_creds(app_id, app_secret, use_pkce)
@@ -242,39 +237,72 @@ def get_access_token_via_auth_code(
     payload = _build_token_payload(
         app_id, auth_code, redirect_uri, code_verifier, app_secret, use_pkce
     )
-    response = session.post(f'{API_V0}/oauth/token', json=payload)
-    access_token = response.json()['access_token']
-
-    # If specified, use OAuth token to get (and cache) a JWT
-    if jwt:
-        response = _get_jwt(session, access_token, refresh=refresh)
-        response.raise_for_status()
-        access_token = response.json()['api_token']
-    return access_token
+    return _exchange_token(session, payload, jwt=jwt, refresh=refresh)
 
 
-def _get_cached_jwt(refresh: bool) -> tuple[ClientSession, str | None]:
-    """Return (session, token) if a valid cached JWT exists"""
-    session = get_local_session()
+def _get_cached_jwt(session: ClientSession) -> str | None:
+    """Return a cached JWT, if one exists"""
     response = _get_jwt(session, only_if_cached=True)
-    if response.ok and not refresh:
+    if response.ok:
         _logger.info('Using cached access token')
-        return session, response.json()['api_token']
-    return session, None
+        return response.json()['api_token']
+    return None
+
+
+def _exchange_token(session: ClientSession, payload: dict, jwt: bool, refresh: bool) -> str:
+    """Exchange an OAuth grant (password or authorization code) for an access token, and
+    optionally use that to get (and cache) a JWT
+    """
+    response = session.post(
+        f'{API_V0}/oauth/token',
+        json=payload,
+        raise_for_status=False,  # type: ignore[call-arg]
+    )
+    access_token = _get_token_from_response(response, 'access_token')
+    if not jwt:
+        return access_token
+
+    response = _get_jwt(session, access_token, refresh=refresh)
+    return _get_token_from_response(response, 'api_token')
+
+
+def _get_token_from_response(response: Response, key: str) -> str:
+    """Get a token from an auth response, raising an AuthenticationError if the request was
+    rejected (4xx) or the response does not contain a token
+    """
+    if 400 <= response.status_code < 500:
+        raise AuthenticationError(
+            f'Authentication failed ({response.status_code}): {response.text}',
+            response=response,
+        )
+    response.raise_for_status()
+
+    try:
+        return response.json()[key]
+    except (ValueError, KeyError, TypeError) as e:
+        raise AuthenticationError(
+            f"Authentication response did not contain '{key}'", response=response
+        ) from e
 
 
 def validate_token(access_token: str) -> bool:
-    """Determine if an access token is valid.
+    """Determine if an access token is valid. This always sends a new request, and does not
+    read from or write to the cache.
 
-    Returns ``False`` when the server confirms the token is invalid (401);
-    other failures are not re-raised.
+    Returns:
+        ``True`` if the token is valid, or ``False`` if the server rejects it (401)
 
     Raises:
         :py:exc:`requests.HTTPError`: for any non-401 error response
     """
     session = get_local_session()
     try:
-        session.request('GET', f'{API_V1}/users/me', access_token=access_token)
+        session.request(
+            'GET',
+            f'{API_V1}/users/me',
+            access_token=access_token,
+            expire_after=DO_NOT_CACHE,
+        )
         return True
     except HTTPError as e:
         if e.response is not None and e.response.status_code == 401:
