@@ -6,6 +6,7 @@ from pyinaturalist.client import delete, get, paginate_all, post, put
 from pyinaturalist.constants import (
     API_V2,
     V2_OBS_ORDER_BY_PROPERTIES,
+    IntOrStr,
     JsonResponse,
     ListResponse,
     MultiFile,
@@ -379,7 +380,7 @@ def delete_observation(observation_uuid: str, access_token: str | None = None, *
 
 @document_request_params(docs._access_token)
 def set_observation_field(
-    observation_id: int, observation_field_id: int, value: Any, **params
+    observation_id: IntOrStr, observation_field_id: int, value: Any, **params
 ) -> JsonResponse:
     """Create or update an observation field value on an observation
 

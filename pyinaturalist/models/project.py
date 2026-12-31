@@ -111,15 +111,13 @@ class Project(BaseModel):
     user_ids: list[int] = field(factory=list)
 
     # Lazy-loaded model objects
-    admins: property = LazyProperty(
-        ProjectUser.from_json_list, type=list[User], doc='Project admin users'
-    )
-    project_observation_fields: property = LazyProperty(
+    admins = LazyProperty(ProjectUser.from_json_list, type=list[User], doc='Project admin users')
+    project_observation_fields = LazyProperty(
         ProjectObservationField.from_json_list,
         type=list[ProjectObservationField],
         doc='Observation fields used by the project',
     )
-    user: property = LazyProperty(User.from_json, type=User, doc='User that created the project')
+    user = LazyProperty(User.from_json, type=User, doc='User that created the project')
     _populate_id_attrs = ['user_id']
 
     # Unused attributes
@@ -165,10 +163,10 @@ class ProjectObservation(BaseModel):
 
     current_user_is_member: bool = field(default=None)
     preferences: dict = field(factory=dict)  # Example: {'allows_curator_coordinate_access': True}
-    project: property = LazyProperty(
+    project = LazyProperty(
         Project.from_json, type=Project, doc='Project that the observation was added to'
     )
-    user: property = LazyProperty(
+    user = LazyProperty(
         User.from_json, type=User, doc='User that added the observation to the project'
     )
 

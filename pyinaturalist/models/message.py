@@ -21,8 +21,8 @@ class Message(BaseModel):
         default=None, doc='Number of comments on the observation this message relates to'
     )
 
-    from_user: property = LazyProperty(User.from_json, type=User, doc='Message sender')
-    to_user: property = LazyProperty(User.from_json, type=User, doc='Message recipient')
+    from_user = LazyProperty(User.from_json, type=User, doc='Message sender')
+    to_user = LazyProperty(User.from_json, type=User, doc='Message recipient')
 
     @property
     def truncated_body(self):
@@ -47,7 +47,8 @@ class Message(BaseModel):
         return ['id', 'created_at', 'self.to_user', 'self.from_user', 'subject', 'truncated_body']
 
     def __str__(self) -> str:
+        sent_at = self.created_at.strftime(DATETIME_SHORT_FORMAT) if self.created_at else 'unknown'
         return (
-            f'[{self.id}] Sent {self.created_at.strftime(DATETIME_SHORT_FORMAT)} '
+            f'[{self.id}] Sent {sent_at} '
             f'from {self.from_user.login} to {self.to_user.login}: {self.subject}'
         )

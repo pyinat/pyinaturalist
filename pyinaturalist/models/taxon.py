@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable
 from copy import deepcopy
 from itertools import chain, groupby
 from logging import getLogger
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 from pyinaturalist.constants import (
     GBIF_TAXON_BASE_URL,
@@ -114,30 +114,32 @@ class Taxon(BaseModel):
     wikipedia_url: str = field(default=None, doc='URL to Wikipedia article for the taxon')
 
     # Lazy-loaded model objects
-    ancestors: property = LazyProperty(BaseModel.from_json_list)
-    children: property = LazyProperty(BaseModel.from_json_list)
-    conservation_status: property = LazyProperty(
+    # Placeholders that are replaced after Taxon is defined (see below). These are cast to their final
+    # types for type checking.
+    ancestors = cast('LazyProperty[list[Taxon]]', LazyProperty(BaseModel.from_json_list))
+    children = cast('LazyProperty[list[Taxon]]', LazyProperty(BaseModel.from_json_list))
+    conservation_status = LazyProperty(
         ConservationStatus.from_json,
         type=ConservationStatus,
         doc='Conservation status of the taxon in a given location',
     )
-    conservation_statuses: property = LazyProperty(
+    conservation_statuses = LazyProperty(
         ConservationStatus.from_json_list,
         type=list[ConservationStatus],
         doc='Conservation statuses of the taxon in different locations',
     )
-    default_photo: property = LazyProperty(Photo.from_json, type=Photo, doc='Taxon default photo')
-    establishment_means: property = LazyProperty(
+    default_photo = LazyProperty(Photo.from_json, type=Photo, doc='Taxon default photo')
+    establishment_means = LazyProperty(
         EstablishmentMeans.from_json,
         type=EstablishmentMeans,
         doc='Establishment means for a taxon in a given location',
     )
-    listed_taxa: property = LazyProperty(
+    listed_taxa = LazyProperty(
         ListedTaxon.from_json_list,
         type=list[ListedTaxon],
         doc='Details about this taxon associated with a list',
     )
-    taxon_photos: property = LazyProperty(
+    taxon_photos = LazyProperty(
         Photo.from_json_list, type=list[Photo], doc='All taxon photos shown on taxon info page'
     )
 
@@ -400,7 +402,7 @@ class TaxonCount(Taxon):
 
 
 @define_model_collection
-class TaxonCounts(BaseModelCollection):
+class TaxonCounts(BaseModelCollection[TaxonCount]):
     """:fa:`dove` :fa:`list` A collection of taxa with an associated counts. Used with
     :v1:`GET /observations/species_counts <Observations/get_observations_species_counts>`.
     as well as :py:class:`.LifeList`.
@@ -410,7 +412,7 @@ class TaxonCounts(BaseModelCollection):
 
 
 @define_model_collection
-class LifeList(BaseModelCollection):
+class LifeList(BaseModelCollection[TaxonCount]):
     """:fa:`dove` :fa:`list` A user's life list, based on the schema of ``GET /observations/taxonomy``"""
 
     data: list[TaxonCount] = field(factory=list, converter=TaxonCount.from_json_list)

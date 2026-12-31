@@ -71,7 +71,7 @@ class Flag(BaseModel):
     resolver_id: int = field(default=None)
     resolved_at: datetime = datetime_field(doc='Date and time the flag was resolved')
     updated_at: datetime = datetime_field(doc='Date and time the flag was last updated')
-    user: property = LazyProperty(User.from_json, type=User, doc='User that added the flag')
+    user = LazyProperty(User.from_json, type=User, doc='User that added the flag')
     _populate_id_attrs = ['user_id']
 
     # Unused attributes
@@ -94,7 +94,7 @@ class QualityMetric(BaseModel):
 
     agree: bool = field(default=None, doc='Indicates if the user agrees with this metric')
     metric: str = field(default=None, doc='Quality metric name')
-    user: property = LazyProperty(User.from_json, type=User, doc='User that added the metric')
+    user = LazyProperty(User.from_json, type=User, doc='User that added the metric')
     _populate_id_attrs = ['user_id']
 
     # Unused attributes
@@ -123,7 +123,7 @@ class Vote(BaseModel):
     """:fa:`check` A vote on a data quality assessment metric"""
 
     created_at: datetime = datetime_field(doc='Date and time the vote was created')
-    user: property = LazyProperty(User.from_json, type=User, doc='User that added the vote')
+    user = LazyProperty(User.from_json, type=User, doc='User that added the vote')
     vote_flag: bool = field(default=None)
     vote_scope: str = field(default=None)
     _populate_id_attrs = ['user_id']
@@ -257,46 +257,40 @@ class Observation(BaseModel):
     )
 
     # Lazy-loaded model objects
-    annotations: property = LazyProperty(
+    annotations = LazyProperty(
         Annotation.from_json_list, type=list[Annotation], doc='Observation annotations'
     )
-    application: property = LazyProperty(
+    application = LazyProperty(
         Application.from_json, type=Application, doc='Application that created the observation'
     )
-    comments: property = LazyProperty(
-        Comment.from_json_list, type=list[Comment], doc='Observation comments'
-    )
-    faves: property = LazyProperty(
+    comments = LazyProperty(Comment.from_json_list, type=list[Comment], doc='Observation comments')
+    faves = LazyProperty(
         Fave.from_json_list, type=list[Fave], doc='Users who have favorited the observation'
     )
-    flags: property = LazyProperty(Flag.from_json_list, type=list[Flag], doc='Observation flags')
-    identifications: property = LazyProperty(
+    flags = LazyProperty(Flag.from_json_list, type=list[Flag], doc='Observation flags')
+    identifications = LazyProperty(
         Identification.from_json_list, type=list[Identification], doc='Observation identifications'
     )
-    ofvs: property = LazyProperty(
+    ofvs = LazyProperty(
         ObservationFieldValue.from_json_list,
         type=list[ObservationFieldValue],
         doc='Observation field values',
     )
-    photos: property = LazyProperty(
-        Photo.from_json_list, type=list[Photo], doc='Observation photos'
-    )
-    project_observations: property = LazyProperty(
+    photos = LazyProperty(Photo.from_json_list, type=list[Photo], doc='Observation photos')
+    project_observations = LazyProperty(
         ProjectObservation.from_json_list,
         type=list[ProjectObservation],
         doc='Details on any projects that the observation has been added to',
     )
-    quality_metrics: property = LazyProperty(
+    quality_metrics = LazyProperty(
         QualityMetric.from_json_list,
         type=list[QualityMetric],
         doc='Data quality assessment metrics',
     )
-    sounds: property = LazyProperty(
-        Sound.from_json_list, type=list[Sound], doc='Observation sound files'
-    )
-    taxon: property = LazyProperty(Taxon.from_json, type=Taxon, doc='Observation taxon')
-    user: property = LazyProperty(User.from_json, type=User, doc='Observer')
-    votes: property = LazyProperty(
+    sounds = LazyProperty(Sound.from_json_list, type=list[Sound], doc='Observation sound files')
+    taxon = LazyProperty(Taxon.from_json, type=Taxon, doc='Observation taxon')
+    user = LazyProperty(User.from_json, type=User, doc='Observer')
+    votes = LazyProperty(
         Vote.from_json_list, type=list[Vote], doc='Votes on data quality assessment metrics'
     )
 
@@ -436,7 +430,7 @@ class Observation(BaseModel):
 
 
 @define_model_collection
-class Observations(BaseModelCollection):
+class Observations(BaseModelCollection[Observation]):
     """:fa:`binoculars` A collection of observations"""
 
     data: list[Observation] = field(factory=list, converter=Observation.from_json_list)
@@ -525,7 +519,7 @@ class HistogramBin(BaseModel):
 
 
 @define_model_collection
-class Histogram(BaseModelCollection):
+class Histogram(BaseModelCollection[HistogramBin]):
     """:fa:`chart-bar` A histogram of observation counts.
 
     Use with :py:func:`.pprint` for formatted output, or get as a ``{bin: count}`` dict via ``.raw``.

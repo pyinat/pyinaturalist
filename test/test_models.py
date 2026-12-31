@@ -450,6 +450,11 @@ def test_message__str():
     assert str(message) == '[12345] Sent Sep 02, 2019 from test_user to jkcook: Re: Test Message'
 
 
+def test_message__str__missing_date():
+    message = Message(id=12345, subject='Test Message')
+    assert str(message) == '[12345] Sent unknown from None to None: Test Message'
+
+
 # Observations
 # --------------------
 

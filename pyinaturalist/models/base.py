@@ -6,7 +6,7 @@ from datetime import datetime
 from logging import getLogger
 from os.path import expanduser
 from pathlib import Path
-from typing import Generic, TypeVar
+from typing import Generic, SupportsIndex, TypeVar, overload
 
 from attr import Factory, asdict, define, field, fields_dict
 
@@ -205,7 +205,7 @@ class BaseModel:
 
 
 @define(auto_attribs=False, order=False, slots=False)
-class BaseModelCollection(BaseModel, UserList, Generic[T]):  # type: ignore [misc]
+class BaseModelCollection(BaseModel, UserList[T], Generic[T]):  # type: ignore [misc]
     """Base class for data model collections. These will behave the same as lists but enable some
     additional operations on contained items.
     """
@@ -249,6 +249,12 @@ class BaseModelCollection(BaseModel, UserList, Generic[T]):  # type: ignore [mis
         Returns 0 if the collection type is not countable or the ID doesn't exist.
         """
         return getattr(self.id_map.get(id), count_field, 0)
+
+    @overload
+    def __getitem__(self, index: SupportsIndex) -> T: ...
+
+    @overload
+    def __getitem__(self: TC, index: slice) -> TC: ...
 
     def __getitem__(self, index):
         result = self.data[index]

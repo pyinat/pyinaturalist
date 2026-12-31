@@ -23,7 +23,7 @@ class ApiDocstring:
     def extend(
         self,
         docstring: str,
-        include_sections: list[str] | None = None,
+        include_sections: Iterable[str] | None = None,
         exclude_args: Iterable[str] | None = None,
     ):
         """Extend with contents from another docstring
@@ -34,7 +34,7 @@ class ApiDocstring:
             exclude: Arguments to exclude from the new docstring
         """
         new_sections = self._split_sections(docstring)
-        include_sections = include_sections or list(new_sections.keys())
+        include_sections = list(include_sections or new_sections.keys())
 
         # Extend args
         args_section = self._exclude_args(new_sections.pop('Args', ''), exclude_args)
@@ -93,25 +93,30 @@ class ApiDocstring:
 
 def copy_annotations(
     target_function: Callable,
-    template_functions: list[TemplateFunction],
+    template_functions: Iterable[TemplateFunction],
     include_return: bool = True,
+    exclude_args: Iterable[str] | None = None,
 ) -> Callable:
-    """Copy type annotations from one or more template functions to a target function"""
+    """Copy type annotations from one or more template functions to a target function.
+    Annotations already defined on the target function take precedence over template annotations.
+    """
     for template_function in template_functions:
         annotations = get_type_hints(template_function)
         if not include_return:
             annotations.pop('return', None)
+        for arg in exclude_args or []:
+            annotations.pop(arg, None)
         if hasattr(target_function, '__annotations__'):
             for k, v in annotations.items():
-                target_function.__annotations__[k] = v
+                target_function.__annotations__.setdefault(k, v)
 
     return target_function
 
 
 def copy_docstrings(
     target_function: Callable,
-    template_functions: list[TemplateFunction],
-    include_sections: list[str] | None = None,
+    template_functions: Iterable[TemplateFunction],
+    include_sections: Iterable[str] | None = None,
     exclude_args: Iterable[str] | None = None,
 ) -> Callable:
     """Copy docstrings from one or more template functions to a target function.

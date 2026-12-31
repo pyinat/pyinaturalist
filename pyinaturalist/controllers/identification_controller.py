@@ -60,7 +60,12 @@ class IdentificationController(BaseController):
             **params,
         )
 
-    @copy_doc_signature(docs._identification_params, docs._pagination, docs._only_id)
+    @copy_doc_signature(
+        docs._identification_params,
+        docs._pagination,
+        docs._only_id,
+        exclude_args=['page', 'count_only'],
+    )
     def search(self, **params) -> Paginator[Identification]:
         """Search identifications
 

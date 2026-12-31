@@ -28,7 +28,7 @@ class EstablishmentMeans(BaseModel):
     establishment_means_description: str = field(
         default=None, options=ESTABLISTMENT_MEANS, doc='Establishment means description'
     )
-    place: property = LazyProperty(
+    place = LazyProperty(
         Place.from_json, type=Place, doc='Location that the establishment means applies to'
     )
 

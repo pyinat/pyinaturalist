@@ -5,8 +5,13 @@ from pyinaturalist.constants import *
 from pyinaturalist.formatters import enable_logging, format_table, pprint, pprint_tree
 from pyinaturalist.models import *
 from pyinaturalist.request_params import get_interval_ranges
-from pyinaturalist.v0 import *
-from pyinaturalist.v2 import *
+
+# v0, v1, and v2 have some functions with the same names; the v1 versions take precedence. v1 is
+# imported first so type checkers use its types, and imported again last so it takes precedence at
+# runtime.
+from pyinaturalist.v1 import *
+from pyinaturalist.v0 import *  # type: ignore[assignment]
+from pyinaturalist.v2 import *  # type: ignore[assignment]
 from pyinaturalist.v1 import *
 
 # For disambiguation

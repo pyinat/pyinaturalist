@@ -115,11 +115,11 @@ class ConservationStatus(BaseModel):
     url: str = field(default=None, doc='Link to data source with more details')
 
     # Lazy-loaded nested model objects
-    place: property = LazyProperty(
+    place = LazyProperty(
         Place.from_json, type=Place, doc='Location that the conservation status applies to'
     )
-    updater: User = LazyProperty(User.from_json, type=User, doc='User that last updated the record')  # type: ignore
-    user: User = LazyProperty(User.from_json, type=User, doc='User that created the record')  # type: ignore
+    updater = LazyProperty(User.from_json, type=User, doc='User that last updated the record')
+    user = LazyProperty(User.from_json, type=User, doc='User that created the record')
 
     # TODO: Are these needed? They appear to be redundant with `status` and `status_name`
     # iucn_status: str = field(default=None)
@@ -222,12 +222,12 @@ class TaxonSummary(BaseModel):
     :v1:`GET /observations/{id}/taxon_summary <Observations/get_observations_id_taxon_summary>`
     """
 
-    conservation_status: property = LazyProperty(
+    conservation_status = LazyProperty(
         ConservationStatus.from_json,
         type=ConservationStatus,
         doc='Conservation status of the taxon in the observation location',
     )
-    listed_taxon: property = LazyProperty(
+    listed_taxon = LazyProperty(
         ListedTaxon.from_json,
         type=ListedTaxon,
         doc='Details about the taxon on an "original" life list',

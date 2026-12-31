@@ -76,13 +76,13 @@ class ObservationFieldValue(BaseModel):
     )
     value: OFVValue = field(default=None)
 
-    observation_field: property = LazyProperty(
+    observation_field = LazyProperty(
         ObservationField.from_json, type=ObservationField, doc='Observation field definition'
     )
-    taxon: property = LazyProperty(
+    taxon = LazyProperty(
         Taxon.from_json, type=Taxon, doc='Taxon that the observation field applies to'
     )
-    user: property = LazyProperty(
+    user = LazyProperty(
         User.from_json, type=User, doc='User who applied the observation field value'
     )
     _populate_id_attrs = ['taxon_id', 'user_id']

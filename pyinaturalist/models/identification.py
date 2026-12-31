@@ -21,9 +21,7 @@ class Comment(BaseModel):
     body: str = field(default='', doc='Comment text')
     created_at: datetime = datetime_now_field(doc='Date and time the comment was created')
     hidden: bool = field(default=None, doc='Indicates if the comment is hidden')
-    user: property = LazyProperty(
-        User.from_json, type=User, doc='User that added the comment or ID'
-    )
+    user = LazyProperty(User.from_json, type=User, doc='User that added the comment or ID')
     updated_at: datetime = field(default=None, doc='Date and time the comment was last updated')
     parent_id: int = field(default=None, doc='ID of the parent object')
     parent_type: str = field(
@@ -86,7 +84,7 @@ class Identification(Comment):
     vision: bool = field(
         default=None, doc='Indicates if the taxon was selected from computer vision results'
     )
-    taxon: property = LazyProperty(Taxon.from_json, type=Taxon, doc='Identification taxon')
+    taxon = LazyProperty(Taxon.from_json, type=Taxon, doc='Identification taxon')
     _populate_id_attrs = ['taxon_id']
 
     @property

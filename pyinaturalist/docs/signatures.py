@@ -1,11 +1,11 @@
 """Utilities for modifying function signatures"""
 
 # ruff: noqa: E501
-import inspect
 from collections.abc import Callable, Iterable
 from functools import partial
-from inspect import Parameter, ismethod, signature
+from inspect import Parameter, signature
 from logging import getLogger
+from typing import Any, TypeVar
 
 from requests import Session
 
@@ -18,6 +18,8 @@ CONTROLLER_EXCLUDE_PARAMS = ['dry_run', 'session', 'page', 'per_page', 'order', 
 
 logger = getLogger(__name__)
 
+F = TypeVar('F', bound=Callable[..., Any])
+
 
 def copy_doc_signature(
     *template_functions: TemplateFunction,
@@ -26,7 +28,7 @@ def copy_doc_signature(
     include_sections: Iterable[str] | None = None,
     include_return_annotation: bool = True,
     exclude_args: Iterable[str] | None = None,
-) -> Callable:
+) -> Callable[[F], F]:
     """Document a function with docstrings, function signatures, and type annotations from
     one or more template functions.
 
@@ -70,13 +72,13 @@ def copy_doc_signature(
     if description_only:
         include_sections = ['Description']
 
-    def wrapper(func):
+    def wrapper(func: F) -> F:
         try:
             if not description_only:
-                func = copy_annotations(func, template_functions, include_return_annotation)
-            func = copy_docstrings(func, template_functions, include_sections, exclude_args)
+                copy_annotations(func, template_functions, include_return_annotation, exclude_args)
+            copy_docstrings(func, template_functions, include_sections, exclude_args)
             if not description_only:
-                func = copy_signatures(func, template_functions, exclude_args)
+                copy_signatures(func, template_functions, exclude_args)
         # If for any reason one of these steps fail, just log the error and return the original function
         except Exception:
             logger.exception(f'Failed to modify {func.__name__}')
@@ -87,57 +89,43 @@ def copy_doc_signature(
 
 def copy_signatures(
     target_function: Callable,
-    template_functions: list[TemplateFunction],
+    template_functions: Iterable[TemplateFunction],
     exclude_args: Iterable[str] | None = None,
 ) -> Callable:
     """Copy function signatures from one or more template functions to a target function.
 
+    The target function's own parameters are kept first, in their original order. Template
+    parameters are added after them as keyword-only parameters, since the target function can only
+    accept them via variadic keyword args (e.g., ``**params``).
+
     Args:
         target_function: Function to modify
         template_functions: Functions containing params to apply to ``target_function``
-        exclude_args: Arguments to exclude from the copied signature
+        exclude_args: Template arguments to exclude from the copied signature
     """
-    # Start with 'self' parameter if this is an instance method
-    fparams = {}
-    if 'self' in signature(target_function).parameters or ismethod(target_function):
-        fparams['self'] = Parameter('self', Parameter.POSITIONAL_OR_KEYWORD)
+    target_params = signature(target_function).parameters
+    fparams = {k: v for k, v in target_params.items() if v.kind != Parameter.VAR_KEYWORD}
+    var_kwargs = next(
+        (v for v in target_params.values() if v.kind == Parameter.VAR_KEYWORD),
+        Parameter('kwargs', Parameter.VAR_KEYWORD),
+    )
 
-    # Add and combine parameters from all template functions, excluding duplicates, self, and *args
+    # Add and combine parameters from all template functions, excluding duplicates, self, and
+    # variadic args
+    excluded = set(ensure_list(exclude_args))
     for func in template_functions:
-        new_fparams = {
-            k: v
-            for k, v in signature(func).parameters.items()
-            if k != 'self' and v.kind != Parameter.VAR_POSITIONAL
-        }
-        fparams.update(new_fparams)
-
-    # Manually remove any excluded parameters
-    for key in ensure_list(exclude_args):
-        fparams.pop(key, None)
-
-    fparams = _deduplicate_var_kwargs(fparams)
+        for name, param in signature(func).parameters.items():
+            if name in fparams or name in excluded or name == 'self':
+                continue
+            if param.kind in (Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD):
+                continue
+            fparams[name] = param.replace(kind=Parameter.KEYWORD_ONLY)
 
     # Create new signature and apply to function
-    new_params = list(fparams.values())
-    new_sig = inspect.Signature(parameters=new_params)
+    new_sig = signature(target_function).replace(parameters=[*fparams.values(), var_kwargs])
     target_function.__signature__ = new_sig  # type: ignore[attr-defined]
 
     return target_function
-
-
-def _deduplicate_var_kwargs(params: dict) -> dict:
-    """Add variadic keyword args (e.g., ``**kwargs``) to the end of a function signature, accounting
-    for any duplicates.
-    """
-    # Check for **kwargs by param type instead of by name
-    for k, v in params.copy().items():
-        if v.kind == Parameter.VAR_KEYWORD:
-            params.pop(k)
-
-    # Add **kwargs as the last param
-    kwargs_param = Parameter('kwargs', Parameter.VAR_KEYWORD)
-    params['kwargs'] = kwargs_param
-    return params
 
 
 def document_common_args(func):

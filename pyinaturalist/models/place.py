@@ -1,7 +1,6 @@
 from pyinaturalist.constants import (
     INAT_BASE_URL,
     PLACE_CATEGORIES,
-    Coordinates,
     GeoJson,
     JsonResponse,
     ResponseOrResults,
@@ -13,7 +12,7 @@ from pyinaturalist.models.base import ensure_list
 from pyinaturalist.models.user import User
 
 
-def convert_optional_lat_long(obj: dict | list | None | str):
+def convert_optional_lat_long(obj: dict | list | None | str) -> tuple[float, float]:
     return convert_lat_long(obj) or (0, 0)
 
 
@@ -41,7 +40,7 @@ class Place(BaseModel):
     )
     display_name: str = field(default=None, doc='Place name as displayed on place info page')
     geometry_geojson: GeoJson = field(factory=dict, doc='Polygon representing place boundary')
-    location: Coordinates = field(
+    location: tuple[float, float] = field(
         default=None,
         converter=convert_optional_lat_long,
         doc='Location in ``(latitude, longitude)`` decimal degrees',
@@ -55,7 +54,7 @@ class Place(BaseModel):
     without_check_list: bool = field(default=None, doc='Indicates if the place has no check list')
     woeid: int = field(default=None, doc='Where On Earth ID')
 
-    user: property = LazyProperty(User.from_json, type=User, doc='User that created the place')
+    user = LazyProperty(User.from_json, type=User, doc='User that created the place')
 
     # Unused attributes
     # display_name_autocomplete: str = field(default=None)

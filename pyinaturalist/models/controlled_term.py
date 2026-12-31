@@ -52,7 +52,7 @@ class ControlledTerm(BaseModel):
     taxon_ids: list[int] = field(factory=list)
     uri: str = field(default=None)
     valid_within_clade: int = field(default=None)
-    values: property = LazyProperty(
+    values = LazyProperty(
         ControlledTermValue.from_json_list,
         type=list[ControlledTermValue],
         doc='Allowed values for this controlled term',
@@ -125,12 +125,12 @@ class Annotation(BaseModel):
     user_id: int = field(default=None)
     vote_score: int = field(default=None)
     votes: list = field(factory=list)
-    user: property = LazyProperty(User.from_json, type=User, doc='User who added the annotation')
+    user = LazyProperty(User.from_json, type=User, doc='User who added the annotation')
 
-    controlled_attribute: property = LazyProperty(
+    controlled_attribute = LazyProperty(
         ControlledTerm.from_json, type=User, doc='Term definition details'
     )
-    controlled_value: property = LazyProperty(
+    controlled_value = LazyProperty(
         ControlledTermValue.from_json, type=User, doc='Annotation value details'
     )
 
@@ -237,7 +237,7 @@ class ControlledTermCount(BaseModel):
 
 
 @define_model_collection
-class ControlledTermCounts(BaseModelCollection):
+class ControlledTermCounts(BaseModelCollection[ControlledTermCount]):
     """:fa:`tag` :fa:`list` Used with
     :v1:`GET /observations/popular_field_values <Observations/get_observations_popular_field_values>`.
     """

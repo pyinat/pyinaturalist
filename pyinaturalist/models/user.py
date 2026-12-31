@@ -118,7 +118,7 @@ class UserCount(User):
 
 
 @define_model_collection
-class UserCounts(BaseModelCollection):
+class UserCounts(BaseModelCollection[UserCount]):
     """:fa:`user` :fa:`list` A collection of users with an associated counts"""
 
     data: list[UserCount] = field(factory=list, converter=UserCount.from_json_list)

@@ -2,7 +2,7 @@
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, BinaryIO, Literal, Optional, TypeAlias, get_args
+from typing import IO, TYPE_CHECKING, Any, BinaryIO, Literal, TypeAlias, get_args
 
 from dateutil.relativedelta import relativedelta
 from platformdirs import user_data_dir
@@ -333,11 +333,9 @@ MultiQualityGrade: TypeAlias = QualityGrade | Iterable[QualityGrade]
 MultiSearchProperty: TypeAlias = SearchProperty | Iterable[SearchProperty]
 MultiSource: TypeAlias = Source | Iterable[Source]
 
-Coordinates: TypeAlias = tuple[float, float]
 AnyDate: TypeAlias = date | datetime | str
 AnyDateTime: TypeAlias = datetime | str
 AnyFile: TypeAlias = IO | Path | str
-DateTime = datetime
 DateOrInt: TypeAlias = date | datetime | int
 DateOrStr: TypeAlias = date | datetime | str
 DateOrDatetime: TypeAlias = date | datetime
@@ -368,5 +366,8 @@ TimeInterval: TypeAlias = str | timedelta | relativedelta
 # For type checking purposes, some nullable attrs need to be marked as Optional.
 # For documentation purposes, this is redundant since all keyword args are optional.
 if TYPE_CHECKING:
-    Coordinates = Optional[Coordinates]  # type: ignore
-    DateTime = Optional[DateTime]  # type: ignore
+    Coordinates: TypeAlias = tuple[float, float] | None
+    DateTime: TypeAlias = datetime | None
+else:
+    Coordinates: TypeAlias = tuple[float, float]
+    DateTime: TypeAlias = datetime

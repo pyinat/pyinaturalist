@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from functools import update_wrapper
 from inspect import signature
-from typing import Any
+from typing import Any, Generic, TypeVar, overload
 
 from attr import Attribute, Factory
 
 from pyinaturalist.models import BaseModel
+
+LT = TypeVar('LT')
 
 
 class _NullModel:
@@ -40,7 +42,7 @@ FIELD_DEFAULTS = {
 }
 
 
-class LazyProperty(property):
+class LazyProperty(property, Generic[LT]):
     """A lazy-initialized/cached descriptor for ``attrs`` classes. Its purpose is similar to
     ``@functools.cached_property``, but it works for slotted classes by not relying on ``__dict__``.
 
@@ -57,6 +59,8 @@ class LazyProperty(property):
     1. During attrs init, the temporary attribute is set containing a raw dict
     2. When ``foo`` is first accessed, it runs the converter on the temp attribute
     3. When ``foo`` is accessed again, the previously converted temp attribute will be returned
+
+    For type checking, the property's type is the return type of its converter.
 
     Example::
 
@@ -80,7 +84,7 @@ class LazyProperty(property):
 
     def __init__(
         self,
-        converter: Callable,
+        converter: Callable[..., LT],
         name: str | None = None,
         doc: str | None = None,
         type: type = BaseModel,
@@ -98,7 +102,13 @@ class LazyProperty(property):
         if _returns_list(converter):
             self.default = Factory(list)
 
-    def __get__(self, obj, cls):
+    @overload
+    def __get__(self, obj: None, cls: Any = None) -> 'LazyProperty[LT]': ...
+
+    @overload
+    def __get__(self, obj: object, cls: Any = None) -> LT: ...
+
+    def __get__(self, obj, cls=None):
         """When accessing the value, convert it if it hasn't already been, and cache the converted
         value for subsequent calls.
         """

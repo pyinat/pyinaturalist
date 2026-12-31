@@ -1,8 +1,12 @@
 """Test signature copying functionality to validate behavior before simplifying implementation."""
 
 import inspect
+from inspect import Parameter
 from typing import Literal, Optional, get_args, get_origin
 
+import pytest
+
+from pyinaturalist import controllers, v0, v1, v2
 from pyinaturalist.constants import (
     CC_LICENSES,
     COMMUNITY_ID_STATUSES,
@@ -105,6 +109,43 @@ def test_copy_multiple_templates():
     assert 'param_d: Boolean parameter with default' in doc
 
 
+def test_copy_signature__keeps_target_params():
+    """The target function's own params should stay first and in order, followed by template params
+    as keyword-only args
+    """
+
+    @copy_doc_signature(_test_template_basic)
+    def target_function(resource_id: int, access_token: str | None = None, **params):
+        """Target function description."""
+        return params
+
+    sig = inspect.signature(target_function)
+    assert list(sig.parameters) == ['resource_id', 'access_token', 'param_a', 'param_b', 'params']
+    assert sig.parameters['resource_id'].kind == Parameter.POSITIONAL_OR_KEYWORD
+    assert sig.parameters['access_token'].kind == Parameter.POSITIONAL_OR_KEYWORD
+    assert sig.parameters['param_a'].kind == Parameter.KEYWORD_ONLY
+    assert sig.parameters['param_b'].kind == Parameter.KEYWORD_ONLY
+    assert sig.parameters['params'].kind == Parameter.VAR_KEYWORD
+
+
+def test_copy_signature__target_annotations_take_precedence():
+    def _template(resource_id: str, param_a: str | None = None):
+        """Args:
+        resource_id: Template version of a target param
+        param_a: First parameter description
+        """
+
+    @copy_doc_signature(_template)
+    def target_function(resource_id: int, **params) -> list:
+        """Target function description."""
+        return [params]
+
+    sig = inspect.signature(target_function)
+    assert sig.parameters['resource_id'].annotation is int
+    assert sig.parameters['param_a'].annotation == Optional[str]
+    assert sig.return_annotation is list
+
+
 def test_exclude_args():
     @copy_doc_signature(_test_template_basic, exclude_args=['param_b'])
     def target_function(**kwargs):
@@ -114,6 +155,7 @@ def test_exclude_args():
     sig = inspect.signature(target_function)
     assert 'param_a' in sig.parameters
     assert 'param_b' not in sig.parameters
+    assert 'param_b' not in target_function.__annotations__
 
     doc = target_function.__doc__
     assert 'param_a: First parameter description' in doc
@@ -413,3 +455,42 @@ def test_runtime_choices_reuse_literal_aliases():
     assert set(SEARCH_PROPERTIES) == set(get_args(SearchProperty))
     assert set(SOURCES) == set(get_args(Source))
     assert set(CC_LICENSES) == set(get_args(CCLicense))
+
+
+def _get_decorated_functions():
+    """Get all API functions and controller methods with signatures modified by copy_doc_signature"""
+    functions = [getattr(module, name) for module in (v0, v1, v2) for name in sorted(dir(module))]
+    controller_classes = [
+        getattr(controllers, name)
+        for name in sorted(dir(controllers))
+        if name.endswith('Controller')
+    ]
+    functions += [func for cls in controller_classes for func in vars(cls).values()]
+    return [
+        pytest.param(func, id=f'{func.__module__}.{func.__qualname__}')
+        for func in functions
+        if inspect.isfunction(func) and '__signature__' in vars(func)
+    ]
+
+
+@pytest.mark.parametrize('func', _get_decorated_functions())
+def test_decorated_signatures_match_real_params(func):
+    """Generated signatures should include all of a function's real params, in the same order, and
+    should only show template params as keyword-only (since they can only be passed via kwargs)
+    """
+    code = func.__code__
+    real_positional = list(code.co_varnames[: code.co_argcount])
+    real_keyword_only = list(
+        code.co_varnames[code.co_argcount : code.co_argcount + code.co_kwonlyargcount]
+    )
+    sig_params = inspect.signature(func).parameters
+    sig_positional = [
+        name
+        for name, param in sig_params.items()
+        if param.kind in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+
+    assert sig_positional == real_positional
+    assert set(real_keyword_only) <= set(sig_params)
+    assert list(sig_params.values())[-1].kind == Parameter.VAR_KEYWORD
+    assert all(name in sig_params for name in func.__annotations__ if name != 'return')
