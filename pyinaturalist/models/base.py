@@ -6,7 +6,7 @@ from datetime import datetime
 from logging import getLogger
 from os.path import expanduser
 from pathlib import Path
-from typing import Generic, SupportsIndex, TypeVar, overload
+from typing import Any, ClassVar, Generic, SupportsIndex, TypeGuard, TypeVar, overload
 
 from attr import Factory, asdict, define, field, fields_dict
 
@@ -24,7 +24,7 @@ from pyinaturalist.converters import ensure_list, try_int
 try:
     import ujson as json
 except ImportError:
-    import json  # type: ignore
+    import json
 
 T = TypeVar('T', bound='BaseModel')
 TC = TypeVar('TC', bound='BaseModelCollection')
@@ -35,11 +35,11 @@ logger = getLogger(__name__)
 class BaseModel:
     """Base class for data models"""
 
-    id: int = field(default=None, converter=try_int, metadata={'doc': 'Unique record ID'})
-    uuid: str = field(default=None, metadata={'doc': 'Unversally unique record ID'})
+    id: int | None = field(default=None, converter=try_int, metadata={'doc': 'Unique record ID'})
+    uuid: str | None = field(default=None, metadata={'doc': 'Unversally unique record ID'})
     __is_nested: bool = field(default=False, repr=False, init=False)
-    temp_attrs: list[str] = []
-    _populate_id_attrs: list[str] = []
+    temp_attrs: ClassVar[list[str]] = []
+    _populate_id_attrs: ClassVar[list[str]] = []
 
     @classmethod
     def copy(cls, obj: 'BaseModel') -> 'BaseModel':
@@ -173,7 +173,7 @@ class BaseModel:
             a for a in self.__attrs_attrs__ if a.repr is True and not a.name.startswith('_')
         ]
         for a in public_attrs:
-            default = a.default.factory() if isinstance(a.default, Factory) else a.default
+            default = a.default.factory() if _is_factory(a.default) else a.default
             value = getattr(self, a.name)
             value = str(value) if isinstance(value, datetime) else value
             yield a.name, value, default
@@ -205,18 +205,19 @@ class BaseModel:
 
 
 @define(auto_attribs=False, order=False, slots=False)
-class BaseModelCollection(BaseModel, UserList[T], Generic[T]):  # type: ignore [misc]
+class BaseModelCollection(BaseModel, UserList[T], Generic[T]):
     """Base class for data model collections. These will behave the same as lists but enable some
     additional operations on contained items.
     """
 
     data: list[T] = field(factory=list, init=False, repr=False)
-    _id_map: dict[int, T] = field(default=None, init=False, repr=False)
+    _id_map: dict[int | None, T] | None = field(default=None, init=False, repr=False)
 
+    # Intentionally differs from UserList.copy(); subclasses redefine `data` with init=True
     @classmethod
-    def copy(cls, obj):
+    def copy(cls, obj):  # ty: ignore[incompatible-method-override]
         """Copy a model collection"""
-        return cls(data=[deepcopy(item) for item in obj])
+        return cls(data=[deepcopy(item) for item in obj])  # ty: ignore[unknown-argument]
 
     @classmethod
     def from_json(cls: type[TC], value: JsonResponse, **kwargs) -> TC:
@@ -227,14 +228,14 @@ class BaseModelCollection(BaseModel, UserList[T], Generic[T]):  # type: ignore [
         return super().from_json(value)
 
     @classmethod
-    def from_json_list(cls: type[TC], value: JsonResponse, **kwargs) -> TC:  # type: ignore
+    def from_json_list(cls: type[TC], value: JsonResponse, **kwargs) -> TC:  # ty: ignore[incompatible-method-override]
         """For model collections, initializing from a list should return an instance of ``cls``
         instead of a builtin ``list``
         """
         return cls.from_json(value)
 
     @property
-    def id_map(self) -> dict[int, T]:
+    def id_map(self) -> dict[int | None, T]:
         """A mapping of objects by unique identifier"""
         if self._id_map is None:
             self._id_map = {obj.id: obj for obj in self.data}
@@ -251,15 +252,15 @@ class BaseModelCollection(BaseModel, UserList[T], Generic[T]):  # type: ignore [
         return getattr(self.id_map.get(id), count_field, 0)
 
     @overload
-    def __getitem__(self, index: SupportsIndex) -> T: ...
+    def __getitem__(self, i: SupportsIndex) -> T: ...
 
     @overload
-    def __getitem__(self: TC, index: slice) -> TC: ...
+    def __getitem__(self: TC, i: slice) -> TC: ...
 
-    def __getitem__(self, index):
-        result = self.data[index]
+    def __getitem__(self, i):
+        result = self.data[i]
         # When getting a slice, skip converters and directly copy data
-        if isinstance(index, slice):
+        if isinstance(i, slice):
             new_obj = object.__new__(self.__class__)
             vars(new_obj).update(vars(self))
             object.__setattr__(new_obj, 'data', result)
@@ -278,6 +279,13 @@ class BaseModelCollection(BaseModel, UserList[T], Generic[T]):  # type: ignore [
         return '\n'.join([str(obj) for obj in self.data])
 
 
+def _is_factory(value: Any) -> TypeGuard[Any]:
+    """Check if an attribute default is an attrs ``Factory``"""
+    # attrs stubs define Factory as a function, so there is no Factory type to narrow to; but it's a
+    # class at runtime
+    return isinstance(value, Factory)  # ty: ignore[invalid-argument-type]
+
+
 def load_json(value: ResponseOrFile) -> ResponseOrResults:
     """Load a JSON string, file path, or file-like object"""
     if not value:
@@ -290,6 +298,6 @@ def load_json(value: ResponseOrFile) -> ResponseOrResults:
     else:
         json_value = json.load(value)
 
-    if 'results' in json_value:
+    if isinstance(json_value, dict) and 'results' in json_value:
         json_value = json_value['results']
     return json_value

@@ -12,11 +12,14 @@
 
 from copy import deepcopy
 from datetime import date, datetime
+from inspect import getmembers, isclass
+from typing import get_args, get_origin, get_type_hints
 
 # ruff: noqa: F405
 import pytest
 from dateutil.tz import tzoffset, tzutc
 
+import pyinaturalist.models
 from pyinaturalist.constants import (
     COMMON_RANKS,
     GBIF_TAXON_BASE_URL,
@@ -49,6 +52,79 @@ def test_from_json_file():
     assert isinstance(obs_list[0], Observation)
     assert obs_list[0].id == 57754375
     assert Observation.from_json_file(None) == []
+
+
+MODEL_CLASSES = sorted(
+    {
+        obj
+        for obj in vars(pyinaturalist.models).values()
+        if isclass(obj) and issubclass(obj, BaseModel)
+    },
+    key=lambda cls: cls.__name__,
+)
+
+
+@pytest.mark.parametrize('model_cls', MODEL_CLASSES, ids=lambda cls: cls.__name__)
+def test_empty_model__display(model_cls: type[BaseModel]) -> None:
+    """Models initialized without data should be displayable, even though most fields are None"""
+    obj = model_cls()
+    str(obj)
+    try:
+        _ = obj._row
+    except NotImplementedError:
+        pass
+
+    for name, member in getmembers(model_cls):
+        is_property = isinstance(member, property) and not isinstance(member, LazyProperty)
+        if is_property and name != '_row':
+            getattr(obj, name)
+
+
+# Raw JSON for model types whose from_json() expects a nested structure
+NESTED_JSON = {
+    ProjectObservationField: {
+        'id': 2,
+        'position': 0,
+        'required': False,
+        'observation_field': {'id': 1},
+    },
+}
+
+
+@pytest.mark.parametrize('model_cls', MODEL_CLASSES, ids=lambda cls: cls.__name__)
+def test_lazy_properties__init(model_cls: type[BaseModel]) -> None:
+    """LazyProperty values should be accepted as init args, and converted to models on access.
+    LazyProperties must be annotated as such for type checkers to include them as init args, and the
+    annotations must not turn them into regular attrs fields.
+    """
+    annotated_names = [
+        name for name, hint in get_type_hints(model_cls).items() if get_origin(hint) is LazyProperty
+    ]
+    unannotated_names = set(get_lazy_properties(model_cls)) - set(annotated_names)
+    assert not unannotated_names, f'Missing LazyProperty annotations: {unannotated_names}'
+
+    for name in annotated_names:
+        prop = getattr(model_cls, name)
+        assert isinstance(prop, LazyProperty), f'{model_cls.__name__}.{name} is not a LazyProperty'
+        is_list = get_origin(prop.type) is list
+        item_type = get_args(prop.type)[0] if is_list else prop.type
+        item_json = deepcopy(NESTED_JSON.get(item_type, {'id': 1}))
+
+        obj = model_cls(**{name: [item_json] if is_list else item_json})
+        value = getattr(obj, name)
+        model_obj = value[0] if is_list else value
+        assert isinstance(model_obj, item_type), f'{model_cls.__name__}.{name} was not converted'
+        assert model_obj.id == 1
+
+
+@pytest.mark.parametrize('model_cls, expected', [(Observation, 'unknown user'), (Comment, '')])
+@pytest.mark.parametrize('user', [None, {}, {'id': 1}])
+def test_missing_username(
+    model_cls: type[Observation] | type[Comment], expected: str, user: dict | None
+) -> None:
+    obj = model_cls.from_json({'user': user})
+    assert obj.username == expected
+    str(obj)
 
 
 def test_from_json_list():
@@ -274,6 +350,13 @@ def test_controlled_term__empty():
 def test_controlled_term__properties():
     controlled_term = ControlledTerm.from_json(j_controlled_term_1)
     assert controlled_term.value_labels == 'Alive, Dead, Cannot Be Determined'
+
+
+def test_controlled_term__missing_value_label() -> None:
+    term = ControlledTerm.from_json({'values': [{'id': 1}, {'id': 2, 'label': 'Adult'}]})
+    assert term.value_labels == 'Adult'
+    assert term.get_value_by_label('adult') == term.values[1]
+    assert term.get_value_by_id(1) == term.values[0]
 
 
 def test_controlled_term__get_value_by_id():
@@ -631,6 +714,11 @@ def test_observation__ident_taxon_ids__current_only():
     ]
 
 
+def test_observation__ident_taxon_ids__missing_taxon_id():
+    obs = Observation(identifications=[{'current': True, 'taxon': {'name': 'Nicrophorus'}}])
+    assert obs.ident_taxon_ids == []
+
+
 def test_observation__cumulative_ids__all_agree():
     obs = Observation.from_json(j_observation_2)
     assert obs.cumulative_ids == (2, 2)
@@ -848,6 +936,20 @@ def test_photo__urls(size):
     assert photo.url_size('embiggened') is None
 
 
+@pytest.mark.parametrize('media_cls', [Photo, IconPhoto, Sound])
+def test_media__missing_url(media_cls: type[Photo] | type[Sound]) -> None:
+    media = media_cls()
+    assert media.url is None
+    assert media.ext is None
+    assert media.mimetype is None
+
+
+@pytest.mark.parametrize('photo_cls', [Photo, IconPhoto])
+def test_photo__open__missing_url(photo_cls: type[Photo]) -> None:
+    with pytest.raises(ValueError, match='no URL'):
+        photo_cls().open()
+
+
 def test_photo__str():
     photo = Photo.from_json(j_photo_1)
     assert str(photo) == (
@@ -948,6 +1050,13 @@ def test_search__empty():
     assert search_result.score == 0
     assert search_result.matches == []
     assert search_result.record is None
+
+
+def test_search__missing_record() -> None:
+    result = SearchResult.from_json({'type': 'Taxon'})
+    assert result.record_name is None
+    assert result._row['Name'] is None
+    str(result)
 
 
 def test_search__place():
@@ -1127,6 +1236,16 @@ def test_taxon__establishment_means():
     assert isinstance(es, EstablishmentMeans)
     assert es.id == 5660131
     assert str(es) == 'EstablishmentMeans(introduced)'
+
+
+@pytest.mark.parametrize(
+    'value, expected', [('Introduced', 'introduced'), ('native', 'native'), (None, None)]
+)
+def test_establishment_means__normalized(value: str | None, expected: str | None) -> None:
+    es = EstablishmentMeans.from_json({'establishment_means': value})
+    assert es.establishment_means == expected
+    assert es.establishment_means_label == expected
+    assert EstablishmentMeans(establishment_means=value).establishment_means == expected
 
 
 def test_taxon__listed_taxa():

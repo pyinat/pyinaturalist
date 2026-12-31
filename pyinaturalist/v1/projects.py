@@ -116,7 +116,7 @@ def get_projects_by_id(
     response = session.request(
         'GET',
         f'{API_V1}/projects',
-        ids=project_id,  # type: ignore[arg-type]
+        ids=project_id,  # ty: ignore[invalid-argument-type]  # Allowed by allow_str_ids
         allow_str_ids=True,
         **params,
     )

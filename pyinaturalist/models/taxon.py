@@ -1,9 +1,10 @@
 import re
 from collections.abc import Callable, Iterable
 from copy import deepcopy
+from datetime import datetime
 from itertools import chain, groupby
 from logging import getLogger
-from typing import Any, Optional, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 from pyinaturalist.constants import (
     GBIF_TAXON_BASE_URL,
@@ -15,7 +16,6 @@ from pyinaturalist.constants import (
     RANKS,
     ROOT_TAXON_ID,
     UNRANKED,
-    DateTime,
     JsonResponse,
     TableRow,
 )
@@ -30,6 +30,7 @@ from pyinaturalist.models import (
     LazyProperty,
     ListedTaxon,
     Photo,
+    T,
     datetime_field,
     define_model,
     define_model_collection,
@@ -48,98 +49,117 @@ class Taxon(BaseModel):
     include nested ``ancestors``, ``children``, and results from :py:func:`.get_taxa_autocomplete`.
     """
 
-    ancestry: str = field(default=None, doc='Slash-delimited string of ancestor IDs', repr=False)
+    ancestry: str | None = field(
+        default=None, doc='Slash-delimited string of ancestor IDs', repr=False
+    )
     ancestor_ids: list[int] = field(
         factory=list,
         converter=ensure_list,  # Handle arrays when converting from a dataframe
         doc='Taxon IDs of ancestors, from highest rank to lowest',
     )
-    complete_rank: str = field(
+    complete_rank: str | None = field(
         default=None, doc='Complete or "leaf taxon" rank, e.g. species or subspecies'
     )
-    complete_species_count: int = field(
+    complete_species_count: int | None = field(
         default=None, doc='Total number of species descended from this taxon'
     )
-    created_at: DateTime = datetime_field(doc='Date and time the taxon was added to iNaturalist')
+    created_at: datetime | None = datetime_field(
+        doc='Date and time the taxon was added to iNaturalist'
+    )
     current_synonymous_taxon_ids: list[int] = field(
         factory=list, doc='Taxon IDs of taxa that are accepted synonyms'
     )
-    extinct: bool = field(default=None, doc='Indicates if the taxon is extinct')
-    gbif_id: int = field(default=None, doc='GBIF taxon ID')
+    extinct: bool | None = field(default=None, doc='Indicates if the taxon is extinct')
+    gbif_id: int | None = field(default=None, doc='GBIF taxon ID')
     iconic_taxon_id: int = field(
         default=0, doc='ID of the iconic taxon (e.g., general taxon "category")'
     )
+    # Set in __attrs_post_init__ if missing
     iconic_taxon_name: str = field(
         default=None, doc='Name of the iconic taxon (e.g., general taxon "category")'
     )
-    is_active: bool = field(
+    is_active: bool | None = field(
         default=None, doc='Indicates if the taxon is active (and not renamed, moved, etc.)'
     )
-    listed_places: bool = field(
+    listed_places: bool | None = field(
         default=None, doc='Indicates if there are listed places for this taxon'
     )
-    listed_taxa_count: int = field(
+    listed_taxa_count: int | None = field(
         default=None, doc='Number of listed taxa from this taxon + descendants'
     )
-    matched_term: str = field(default=None, doc='Matched search term, from autocomplete results')
-    name: str = field(
+    matched_term: str | None = field(
+        default=None, doc='Matched search term, from autocomplete results'
+    )
+    name: str | None = field(
         default=None, doc='Taxon name; contains full scientific name at species level and below'
     )
     names: list[dict] = field(
         factory=list, doc='All regional common names; only returned if ``all_names`` is specified'
     )
-    observations_count: int = field(
+    observations_count: int | None = field(
         default=None, doc='Total number of observations of this taxon and its descendants'
     )
-    parent_id: int = field(default=None, doc='Taxon ID of immediate ancestor')
+    parent_id: int | None = field(default=None, doc='Taxon ID of immediate ancestor')
     preferred_common_name: str = field(
         default='', doc='Common name for the preferred place, if any'
     )
-    preferred_establishment_means: str = field(
+    preferred_establishment_means: str | None = field(
         default=None, doc='Establishment means for this taxon in the given preferred place (if any)'
     )
-    rank_level: int = field(
+    # Set in __attrs_post_init__ if missing
+    rank_level: float = field(
         default=None,
         doc='Number indicating rank level, for easier comparison between ranks (kingdom=highest)',
     )
-    reference_url: str = field(default=None, doc='Reference URL for the taxonomy source')
-    ranges: bool = field(default=None, doc='Indicates if there is range data for this taxon')
+    reference_url: str | None = field(default=None, doc='Reference URL for the taxonomy source')
+    ranges: bool | None = field(default=None, doc='Indicates if there is range data for this taxon')
+    # Normalized in __attrs_post_init__, and never None after init
     rank: str = field(default=None, options=RANKS, doc='Taxon rank')
-    taxon_changes_count: int = field(default=None, doc='Number of curator changes to this taxon')
-    taxon_schemes_count: int = field(default=None, doc='Taxon schemes that include this taxon')
-    vision: bool = field(
+    taxon_changes_count: int | None = field(
+        default=None, doc='Number of curator changes to this taxon'
+    )
+    taxon_schemes_count: int | None = field(
+        default=None, doc='Taxon schemes that include this taxon'
+    )
+    vision: bool | None = field(
         default=None, doc='Indicates if this taxon is included in the computer vision model'
     )
-    wikipedia_summary: str = field(default=None, doc='Taxon summary from Wikipedia article')
-    wikipedia_url: str = field(default=None, doc='URL to Wikipedia article for the taxon')
+    wikipedia_summary: str | None = field(default=None, doc='Taxon summary from Wikipedia article')
+    wikipedia_url: str | None = field(default=None, doc='URL to Wikipedia article for the taxon')
 
     # Lazy-loaded model objects
     # Placeholders that are replaced after Taxon is defined (see below). These are cast to their final
     # types for type checking.
-    ancestors = cast('LazyProperty[list[Taxon]]', LazyProperty(BaseModel.from_json_list))
-    children = cast('LazyProperty[list[Taxon]]', LazyProperty(BaseModel.from_json_list))
-    conservation_status = LazyProperty(
+    ancestors: 'LazyProperty[list[Taxon]]' = cast(
+        'LazyProperty[list[Taxon]]', LazyProperty(BaseModel.from_json_list)
+    )
+    children: 'LazyProperty[list[Taxon]]' = cast(
+        'LazyProperty[list[Taxon]]', LazyProperty(BaseModel.from_json_list)
+    )
+    conservation_status: LazyProperty[ConservationStatus] = LazyProperty(
         ConservationStatus.from_json,
         type=ConservationStatus,
         doc='Conservation status of the taxon in a given location',
     )
-    conservation_statuses = LazyProperty(
+    conservation_statuses: LazyProperty[list[ConservationStatus]] = LazyProperty(
         ConservationStatus.from_json_list,
         type=list[ConservationStatus],
         doc='Conservation statuses of the taxon in different locations',
     )
-    default_photo = LazyProperty(Photo.from_json, type=Photo, doc='Taxon default photo')
-    establishment_means = LazyProperty(
+    default_photo: LazyProperty[Photo] = LazyProperty(
+        Photo.from_json, type=Photo, doc='Taxon default photo'
+    )
+    establishment_means: LazyProperty[EstablishmentMeans] = LazyProperty(
         EstablishmentMeans.from_json,
         type=EstablishmentMeans,
         doc='Establishment means for a taxon in a given location',
     )
-    listed_taxa = LazyProperty(
+    listed_taxa: LazyProperty[list[ListedTaxon]] = LazyProperty(
         ListedTaxon.from_json_list,
         type=list[ListedTaxon],
         doc='Details about this taxon associated with a list',
     )
-    taxon_photos = LazyProperty(
+    taxon_photos: LazyProperty[list[Photo]] = LazyProperty(
         Photo.from_json_list, type=list[Photo], doc='All taxon photos shown on taxon info page'
     )
 
@@ -148,17 +168,19 @@ class Taxon(BaseModel):
     # Indicates this is a partial record (e.g. from nested Taxon.ancestors or children)
     _partial: bool = field(default=False, repr=False)
     # Used for tree formatting
-    _indent_level: int = field(default=None, repr=False)
+    _indent_level: int | None = field(default=None, repr=False)
 
-    endemic: bool = field(default=None, doc='Indicates if the taxon is endemic to its range')
-    english_common_name: str = field(default=None, doc='English common name')
-    introduced: bool = field(default=None, doc='Indicates if the taxon is introduced in its range')
-    native: bool = field(default=None, doc='Indicates if the taxon is native to its range')
+    endemic: bool | None = field(default=None, doc='Indicates if the taxon is endemic to its range')
+    english_common_name: str | None = field(default=None, doc='English common name')
+    introduced: bool | None = field(
+        default=None, doc='Indicates if the taxon is introduced in its range'
+    )
+    native: bool | None = field(default=None, doc='Indicates if the taxon is native to its range')
     preferred_common_names: list[dict] = field(
         factory=list, doc='All preferred common names by place/locale'
     )
-    provisional: bool = field(default=None, doc='Indicates if the taxon is provisional')
-    threatened: bool = field(default=None, doc='Indicates if the taxon is threatened')
+    provisional: bool | None = field(default=None, doc='Indicates if the taxon is provisional')
+    threatened: bool | None = field(default=None, doc='Indicates if the taxon is threatened')
 
     # Unused attributes
     # atlas_id: int = field(default=None, doc='Atlas ID for this taxon')
@@ -175,7 +197,7 @@ class Taxon(BaseModel):
             delimiter = ',' if ',' in self.ancestry else '/'
             self.ancestor_ids = [int(x) for x in self.ancestry.split(delimiter)]
         elif self.ancestors and not self.ancestor_ids:
-            self.ancestor_ids = [t.id for t in self.ancestors]
+            self.ancestor_ids = [t.id for t in self.ancestors if t.id is not None]
 
         # If iconic taxon name is missing, look it up by ID
         if not self.iconic_taxon_name:
@@ -195,7 +217,7 @@ class Taxon(BaseModel):
             self.rank_level = RANK_LEVELS.get(self.rank, UNRANKED)
 
     @classmethod
-    def from_sorted_json_list(cls, value: JsonResponse, **kwargs) -> list['Taxon']:
+    def from_sorted_json_list(cls: type[T], value: JsonResponse, **kwargs) -> list[T]:
         """Sort Taxon objects by rank then by name"""
         taxa = cls.from_json_list(value, **kwargs)
         taxa.sort(key=_sort_rank_name)
@@ -231,7 +253,7 @@ class Taxon(BaseModel):
     @property
     def child_ids(self) -> list[int]:
         """Taxon IDs of direct children, sorted by rank then name"""
-        return [t.id for t in self.children]
+        return [t.id for t in self.children if t.id is not None]
 
     @property
     def emoji(self) -> str:
@@ -305,7 +327,7 @@ class Taxon(BaseModel):
     @property
     def taxonomy(self) -> dict[str, str]:
         """Ancestor + current taxon as a ``{rank: name}`` dict"""
-        return {t.rank: t.name for t in self.ancestors + [self]}
+        return {t.rank: t.name for t in self.ancestors + [self] if t.name}
 
     @property
     def url(self) -> str:
@@ -417,7 +439,7 @@ class LifeList(BaseModelCollection[TaxonCount]):
 
     data: list[TaxonCount] = field(factory=list, converter=TaxonCount.from_json_list)
     count_without_taxon: int = field(default=0, doc='Number of observations without a taxon')
-    user_id: int = field(default=None)
+    user_id: int | None = field(default=None)
 
     @classmethod
     def from_json(cls, value: JsonResponse, user_id: int | None = None, **kwargs) -> 'LifeList':
@@ -432,7 +454,8 @@ class LifeList(BaseModelCollection[TaxonCount]):
         }
         return super().from_json(life_list_json)
 
-    def get_count(self, taxon_id: int, count_field='descendant_obs_count') -> int:
+    # Uses a different param name than the base class: rename it only in a breaking release
+    def get_count(self, taxon_id: int, count_field='descendant_obs_count') -> int:  # ty: ignore[lost-keyword-for-regular-parameter]
         """Get an observation count for the specified taxon and its descendants, and handle unlisted taxa.
         **Note:** ``-1`` can be used an alias for ``count_without_taxon``.
         """
@@ -448,7 +471,7 @@ DEFAULT_ROOT = TaxonCount(
     rank_level=100,
     is_active=True,
     artificial=True,
-)  # type: ignore
+)
 
 
 def make_tree(
@@ -476,7 +499,9 @@ def make_tree(
     root = _find_root(taxa, include_ranks, root_id)
 
     # Group taxa by parent ID, including any ungrafted children added directly to root
-    taxa_by_parent: dict[int, list[Taxon]] = _sort_groupby(taxa, key=lambda x: x.parent_id or -1)
+    taxa_by_parent: dict[int | None, list[Taxon]] = _sort_groupby(
+        taxa, key=lambda x: x.parent_id or -1
+    )
     if len(root.children) > len(taxa_by_parent.get(root.id, [])):
         taxa_by_parent[root.id] = root.children
 
@@ -486,7 +511,7 @@ def make_tree(
         taxon.ancestors = ancestors or []
         for child in get_included_children(taxon):
             child = add_descendants(child, taxon.ancestors + [taxon])
-            child.ancestor_ids = [a.id for a in child.ancestors]
+            child.ancestor_ids = [a.id for a in child.ancestors if a.id is not None]
             child.parent_id = taxon.id
             taxon.children.append(child)
 
@@ -556,6 +581,8 @@ def _find_and_graft_root(taxa: Iterable[Taxon], include_ranks: list[str] | None 
 
     # Multiple branches: we need to insert a 'Life' root above them
     root = deepcopy(DEFAULT_ROOT)
+    if TYPE_CHECKING:
+        assert root.id is not None
     root.children = root_taxa
     for t in root.children:
         t.ancestors = [root]

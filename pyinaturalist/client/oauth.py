@@ -259,7 +259,7 @@ def _exchange_token(session: ClientSession, payload: dict, jwt: bool, refresh: b
     response = session.post(
         f'{API_V0}/oauth/token',
         json=payload,
-        raise_for_status=False,  # type: ignore[call-arg]
+        raise_for_status=False,
     )
     access_token = _get_token_from_response(response, 'access_token')
     if not jwt:
@@ -365,5 +365,5 @@ def _get_jwt(
         headers=headers,
         only_if_cached=only_if_cached,  # If True, will return a 504 if not cached
         force_refresh=refresh,
-        raise_for_status=False,  # type: ignore
+        raise_for_status=False,
     )

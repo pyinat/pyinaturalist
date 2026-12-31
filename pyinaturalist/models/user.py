@@ -24,21 +24,23 @@ class User(BaseModel):
         default=0, doc='Number of observations the user has annotated'
     )
     created_at: datetime = datetime_now_field(doc='Date and time the user was registered')
-    description: str = field(default=None, doc='User profile description')
+    description: str | None = field(default=None, doc='User profile description')
     faved_project_ids: list[int] = field(factory=list, doc='IDs of projects the user has favorited')
-    icon: str = field(default=None, doc='URL for small user icon')
-    icon_url: str = field(default=None, doc='URL for medium user icon')
+    icon: str | None = field(default=None, doc='URL for small user icon')
+    icon_url: str | None = field(default=None, doc='URL for medium user icon')
     identifications_count: int = field(default=0, doc='Number of identifications the user has made')
     journal_posts_count: int = field(default=0, doc='Number of journal posts the user has made')
-    last_active: datetime = datetime_field(doc='Date and time the user was last active')
-    login: str = field(default=None, doc='User login/username')
-    monthly_supporter: bool = field(default=None, doc='Indicates if user is a monthly supporter')
-    name: str = field(default=None, doc='User real name or display name')
+    last_active: datetime | None = datetime_field(doc='Date and time the user was last active')
+    login: str | None = field(default=None, doc='User login/username')
+    monthly_supporter: bool | None = field(
+        default=None, doc='Indicates if user is a monthly supporter'
+    )
+    name: str | None = field(default=None, doc='User real name or display name')
     observations_count: int = field(default=0, doc='Number of observations the user has made')
-    orcid: str = field(default=None, doc='ORCID iD')
+    orcid: str | None = field(default=None, doc='ORCID iD')
     preferences: dict = field(factory=dict, doc='User preferences')
     roles: list[str] = field(factory=list, doc='User roles on inaturalist.org')
-    site_id: int = field(
+    site_id: int | None = field(
         default=None, doc='Site ID for iNaturalist network members, or ``1`` for inaturalist.org'
     )
     species_count: int = field(default=0, doc='Number of unique species the user has observed')
@@ -53,12 +55,12 @@ class User(BaseModel):
     # universal_search_rank: int = field(default=None)
 
     @property
-    def username(self) -> str:
+    def username(self) -> str | None:
         """Alias of ``login``"""
         return self.login
 
     @property
-    def display_name(self) -> str:
+    def display_name(self) -> str | None:
         """Alias of ``name``"""
         return self.name
 

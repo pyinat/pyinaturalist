@@ -20,7 +20,7 @@ class AnnotationController(BaseController):
     def term_lookup(self) -> dict[int, ControlledTerm]:
         """Get a lookup table of controlled term IDs to term objects"""
         if not self._term_lookup:
-            self._term_lookup = {term.id: term for term in self.all()}
+            self._term_lookup = {term.id: term for term in self.all() if term.id is not None}
         return self._term_lookup
 
     def all(self, **params) -> list[ControlledTerm]:
@@ -105,6 +105,8 @@ class AnnotationController(BaseController):
                     f'Annotation value not found for term "{controlled_term.label}": "{value}"'
                 )
 
+            if controlled_term.id is None or controlled_value.id is None:
+                raise ValueError(f'Missing annotation term or value ID for "{term}": "{value}"')
             return controlled_term.id, controlled_value.id
 
         raise ValueError(

@@ -121,7 +121,7 @@ def get_places_autocomplete(q: str | None = None, **params) -> JsonResponse:
     return places
 
 
-class PlaceAutocompletePaginator(JsonPaginator, AutocompletePaginator):  # type: ignore
+class PlaceAutocompletePaginator(JsonPaginator, AutocompletePaginator):  # ty: ignore[incompatible-method-override]
     def __init__(self, **kwargs):
         kwargs['per_page'] = 20
 

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from pyinaturalist.constants import ESTABLISTMENT_MEANS, DateTime, TableRow
+import builtins
+from datetime import datetime
+
+from pyinaturalist.constants import ESTABLISTMENT_MEANS, TableRow
 from pyinaturalist.models import (
     BaseModel,
     LazyProperty,
@@ -12,6 +15,7 @@ from pyinaturalist.models import (
     define_model,
     define_model_custom_init,
     field,
+    lower,
 )
 
 
@@ -19,26 +23,26 @@ from pyinaturalist.models import (
 class EstablishmentMeans(BaseModel):
     """:fa:`exclamation-triangle` The establishment means for a taxon in a given location"""
 
-    establishment_means: str = field(
+    establishment_means: str | None = field(
         default=None,
         options=ESTABLISTMENT_MEANS,
-        converter=lambda x: str(x).lower(),
+        converter=lower,
         doc='Establishment means label',
     )
-    establishment_means_description: str = field(
+    establishment_means_description: str | None = field(
         default=None, options=ESTABLISTMENT_MEANS, doc='Establishment means description'
     )
-    place = LazyProperty(
+    place: LazyProperty[Place] = LazyProperty(
         Place.from_json, type=Place, doc='Location that the establishment means applies to'
     )
 
     # TODO: Is establishment_means_label ever different from establishment_means?
     @property
-    def establishment_means_label(self) -> str:
+    def establishment_means_label(self) -> str | None:
         return self.establishment_means
 
     @establishment_means_label.setter
-    def establishment_means_label(self, value: str):
+    def establishment_means_label(self, value: str | None):
         self.establishment_means = value
 
     def __str__(self) -> str:
@@ -51,7 +55,7 @@ class Checklist(BaseModel):
     `"original life list" <https://www.inaturalist.org/blog/43337-upcoming-changes-to-lists>`_)
     """
 
-    title: str = field(default=None)
+    title: str | None = field(default=None)
 
 
 @define_model_custom_init
@@ -66,24 +70,28 @@ class ListedTaxon(EstablishmentMeans):
     """
 
     comments_count: int = field(default=0, doc='Number of comments for this listed taxon')
-    created_at: DateTime = datetime_field(doc='Date and time the record was created')
-    description: str = field(default=None, doc='Listed taxon description')
-    first_observation_id: int = field(default=None, doc='Oldest recent observation ID in the list')
-    last_observation_id: int = field(default=None, doc='Most recent observation ID in the list')
-    manually_added: bool = field(
+    created_at: datetime | None = datetime_field(doc='Date and time the record was created')
+    description: str | None = field(default=None, doc='Listed taxon description')
+    first_observation_id: int | None = field(
+        default=None, doc='Oldest recent observation ID in the list'
+    )
+    last_observation_id: int | None = field(
+        default=None, doc='Most recent observation ID in the list'
+    )
+    manually_added: bool | None = field(
         default=None, doc='Indicates if the taxon was manually added to the list'
     )
     observations_count: int = field(
         default=0, doc='Number of observations of this taxon in the list'
     )
-    occurrence_status_level: int = field(default=None, doc='')
-    primary_listing: bool = field(
+    occurrence_status_level: int | None = field(default=None, doc='')
+    primary_listing: bool | None = field(
         default=None, doc='Indicates if this is the primary listing for this taxon'
     )
-    source_id: int = field(default=None, doc='')
-    taxon_id: int = field(default=None, doc='')
-    taxon_range_id: int = field(default=None, doc='')
-    updated_at: DateTime = datetime_field(doc='Date and time the record was last updated')
+    source_id: int | None = field(default=None, doc='')
+    taxon_id: int | None = field(default=None, doc='')
+    taxon_range_id: int | None = field(default=None, doc='')
+    updated_at: datetime | None = datetime_field(doc='Date and time the record was last updated')
 
     list: Checklist = field(default=None, converter=Checklist.from_json, doc='Associated checklist')
     updater: User = field(
@@ -102,7 +110,7 @@ class ListedTaxon(EstablishmentMeans):
         user_id: int | None = None,
         **kwargs,
     ):
-        self.__attrs_init__(**kwargs)  # type: ignore
+        self.__attrs_init__(**kwargs)
         self.list = self.list or Checklist()
         if list_id:
             self.list_id = list_id
@@ -162,7 +170,7 @@ class ListedTaxon(EstablishmentMeans):
         }
 
     @property
-    def _str_attrs(self) -> list[str]:  # type: ignore[valid-type]
+    def _str_attrs(self) -> builtins.list[str]:  # `list` here would refer to ListedTaxon.list
         return ['id', 'taxon_id', 'place', 'establishment_means', 'observations_count']
 
     def __str__(self) -> str:

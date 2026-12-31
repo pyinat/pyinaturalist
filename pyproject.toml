@@ -71,6 +71,7 @@ dev = [
     'requests-mock~=1.12',
     'sphinx-autobuild>=2021.3',
     'starlette<0.28',  # For compatibility with sphinx-autobuild
+    'types-python-dateutil>=2.9',
 ]
 
 # Documentation dependencies for Readthedocs builds
@@ -116,14 +117,22 @@ exclude_lines = [
     'if TYPE_CHECKING:',
 ]
 
-[tool.mypy]
-ignore_missing_imports = true
-pretty = true
-show_column_numbers = true
-show_error_codes = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-files = ['pyinaturalist']
+[tool.ty.src]
+include = ['pyinaturalist']
+
+[tool.ty.analysis]
+# Imports used only by Photo.show() and model docs generation, which are only installed with the
+# docs group
+allowed-unresolved-imports = [
+    'IPython',
+    'IPython.**',
+    'PIL',
+    'PIL.**',
+    'sphinx_autodoc_typehints',
+]
+
+[tool.ty.terminal]
+error-on-warning = true
 
 [tool.pytest.ini_options]
 markers = [

@@ -168,3 +168,8 @@ def test_taxon__populate(requests_mock):
     assert taxon.names[0]['name'] == 'Nicrophorus vespilloides'
     assert taxon.conservation_status.authority == 'IUCN'
     assert len(taxon.ancestors) == 13
+
+
+def test_taxon__populate__missing_id():
+    with pytest.raises(ValueError, match='must have an ID'):
+        iNatClient().taxa.populate(Taxon(name='Nicrophorus vespilloides'))

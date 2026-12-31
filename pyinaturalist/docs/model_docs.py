@@ -4,7 +4,8 @@ rendered in the docs as tables.
 
 import csv
 from inspect import getmembers, isclass
-from typing import TYPE_CHECKING, Any, get_type_hints
+from types import NoneType, UnionType
+from typing import TYPE_CHECKING, Any, Union, get_args, get_origin, get_type_hints
 
 from attr import Attribute
 from sphinx.config import Config
@@ -47,14 +48,15 @@ def get_model_doc(cls: type, config: Config) -> list[tuple[str, str, str]]:
 
     doc_rows = [
         _get_field_doc(field, config)
-        for field in cls.__attrs_attrs__  # type: ignore[attr-defined]
+        for field in cls.__attrs_attrs__  # ty: ignore[missing-attribute]
         if not field.name.startswith('_')
     ]
     doc_rows += [('', '', '')]
     doc_rows += [_get_property_doc(prop, config) for prop in get_properties(cls)]
     doc_rows += [('', '', '')]
     doc_rows += [
-        _get_lazy_property_doc(prop, config) for _, prop in get_lazy_properties(cls).items()
+        _get_lazy_property_doc(prop, config)
+        for _, prop in get_lazy_properties(cls).items()  # ty: ignore[invalid-argument-type]
     ]
 
     delattr(config, '_annotation_globals')
@@ -68,13 +70,25 @@ def get_properties(cls: type) -> list[property]:
         for member in cls.__dict__.values()
         if isinstance(member, property)
         and not isinstance(member, LazyProperty)
-        and member.fget.__name__ not in IGNORE_PROPERTIES  # type: ignore
+        and member.fget.__name__ not in IGNORE_PROPERTIES
     ]
+
+
+def _strip_none(annotation: Any) -> Any:
+    """Remove ``None`` from a field type. All model fields are optional, so it would be redundant in
+    the docs.
+    """
+    if isinstance(annotation, str):
+        return annotation.removesuffix(' | None')
+    args = get_args(annotation)
+    if get_origin(annotation) in (Union, UnionType) and NoneType in args:
+        return Union[tuple(arg for arg in args if arg is not NoneType)]
+    return annotation
 
 
 def _get_field_doc(field: Attribute, config: Config) -> tuple[str, str, str]:
     """Get a row documenting an attrs Attribute"""
-    rtype = format_annotation(field.type, config)
+    rtype = format_annotation(_strip_none(field.type), config)
     doc = field.metadata.get('doc', '')
     options = field.metadata.get('options', [])
     if options:
@@ -92,7 +106,8 @@ def _get_property_doc(prop: property, config: Config) -> tuple[str, str, str]:
 
     doc = (prop.fget.__doc__ or '').split('\n')[0]
     property_type = format_annotation(property, config)
-    return (f'**{prop.fget.__name__}** ({property_type})', rtype, doc)
+    name = getattr(prop.fget, '__name__', prop.fget)
+    return (f'**{name}** ({property_type})', rtype, doc)
 
 
 def _get_lazy_property_doc(prop: LazyProperty, config: Config) -> tuple[str, str, str]:

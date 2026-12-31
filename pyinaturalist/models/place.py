@@ -25,36 +25,42 @@ class Place(BaseModel):
     * `GET /taxa <https://api.inaturalist.org/v1/docs/#!/Taxa/get_taxa>`_  (``establishment_means.place``)
     """
 
-    admin_level: int = field(default=None, doc='Administrative level, if any')
+    admin_level: int | None = field(default=None, doc='Administrative level, if any')
     ancestor_place_ids: list[str] = field(
         factory=list, doc='IDs of places that this place is contained within'
     )
-    bbox_area: float = field(default=None, doc='Bounding box area')
+    bbox_area: float | None = field(default=None, doc='Bounding box area')
     bounding_box_geojson: GeoJson = field(
         factory=dict, doc='Bounding box polygon that fully encloses the place'
     )
-    category: str = field(
+    category: str | None = field(
         default=None,
         validator=is_in(PLACE_CATEGORIES),
         doc='Place category (only applies to /places/nearby)',
     )
-    display_name: str = field(default=None, doc='Place name as displayed on place info page')
+    display_name: str | None = field(default=None, doc='Place name as displayed on place info page')
     geometry_geojson: GeoJson = field(factory=dict, doc='Polygon representing place boundary')
-    location: tuple[float, float] = field(
+    location: tuple[float, float] | None = field(
         default=None,
         converter=convert_optional_lat_long,
         doc='Location in ``(latitude, longitude)`` decimal degrees',
     )
-    matched_term: str = field(default=None, doc='Matched search term, from autocomplete results')
-    name: str = field(default=None, doc='Place name')
-    observations_count: int = field(default=None, doc='Number of observations in this place')
-    place_type: int = field(default=None, doc='Place type ID')
-    place_type_name: str = field(default=None, doc='Place type name')
-    slug: str = field(default=None, doc='Place URL slug')
-    without_check_list: bool = field(default=None, doc='Indicates if the place has no check list')
-    woeid: int = field(default=None, doc='Where On Earth ID')
+    matched_term: str | None = field(
+        default=None, doc='Matched search term, from autocomplete results'
+    )
+    name: str | None = field(default=None, doc='Place name')
+    observations_count: int | None = field(default=None, doc='Number of observations in this place')
+    place_type: int | None = field(default=None, doc='Place type ID')
+    place_type_name: str | None = field(default=None, doc='Place type name')
+    slug: str | None = field(default=None, doc='Place URL slug')
+    without_check_list: bool | None = field(
+        default=None, doc='Indicates if the place has no check list'
+    )
+    woeid: int | None = field(default=None, doc='Where On Earth ID')
 
-    user = LazyProperty(User.from_json, type=User, doc='User that created the place')
+    user: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User that created the place'
+    )
 
     # Unused attributes
     # display_name_autocomplete: str = field(default=None)
@@ -73,9 +79,10 @@ class Place(BaseModel):
     @classmethod
     def from_json_list(cls, value: ResponseOrResults, **kwargs) -> list['Place']:
         """Optionally use results from /places/nearby to set Place.category"""
-        if not value:
+        values = ensure_list(value)
+        if not values:
             return []
-        json_value = dict(ensure_list(value)[0])
+        json_value = dict(values[0])
         if 'results' in json_value:
             json_value = json_value['results']
 
@@ -106,8 +113,8 @@ class Place(BaseModel):
     def _row(self) -> TableRow:
         return {
             'ID': self.id,
-            'Latitude': f'{self.location[0]:9.4f}',
-            'Longitude': f'{self.location[1]:9.4f}',
+            'Latitude': f'{self.location[0]:9.4f}' if self.location else None,
+            'Longitude': f'{self.location[1]:9.4f}' if self.location else None,
             'Name': self.name,
             'Category': self.category,
             'URL': self.url,

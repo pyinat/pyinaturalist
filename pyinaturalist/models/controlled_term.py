@@ -23,13 +23,13 @@ class ControlledTermValue(BaseModel):
     `GET /controlled_terms <https://api.inaturalist.org/v1/docs/#!/Controlled_Terms/get_controlled_terms>`_.
     """
 
-    blocking: bool = field(default=None)
-    label: str = field(default=None)
-    ontology_uri: str = field(default=None)
-    uri: str = field(default=None)
+    blocking: bool | None = field(default=None)
+    label: str | None = field(default=None)
+    ontology_uri: str | None = field(default=None)
+    uri: str | None = field(default=None)
     taxon_ids: list[int] = field(factory=list)
     labels: list[dict] = field(factory=list, doc='Labels for this value in various locales')
-    valid_within_clade: int = field(default=None)
+    valid_within_clade: int | None = field(default=None)
 
     @property
     def _str_attrs(self) -> list[str]:
@@ -42,17 +42,17 @@ class ControlledTerm(BaseModel):
     `GET /controlled_terms <https://api.inaturalist.org/v1/docs/#!/Controlled_Terms/get_controlled_terms>`_.
     """
 
-    blocking: bool = field(default=None)
+    blocking: bool | None = field(default=None)
     excepted_taxon_ids: list[int] = field(factory=list)
-    is_value: bool = field(default=None)
-    label: str = field(default=None)
+    is_value: bool | None = field(default=None)
+    label: str | None = field(default=None)
     labels: list[dict] = field(factory=list, doc='Labels for this term in various locales')
-    multivalued: bool = field(default=None)
-    ontology_uri: str = field(default=None)
+    multivalued: bool | None = field(default=None)
+    ontology_uri: str | None = field(default=None)
     taxon_ids: list[int] = field(factory=list)
-    uri: str = field(default=None)
-    valid_within_clade: int = field(default=None)
-    values = LazyProperty(
+    uri: str | None = field(default=None)
+    valid_within_clade: int | None = field(default=None)
+    values: LazyProperty[list[ControlledTermValue]] = LazyProperty(
         ControlledTermValue.from_json_list,
         type=list[ControlledTermValue],
         doc='Allowed values for this controlled term',
@@ -61,16 +61,18 @@ class ControlledTerm(BaseModel):
     @property
     def value_labels(self) -> str:
         """Combined labels from all controlled term values"""
-        return ', '.join([value.label for value in self.values])
+        return ', '.join(value.label for value in self.values if value.label)
 
-    def get_value_by_id(self, controlled_value_id: int) -> ControlledTermValue | None:
+    def get_value_by_id(self, controlled_value_id: int | None) -> ControlledTermValue | None:
         """Get the value with the specified controlled value ID"""
         return next((v for v in self.values if v.id == controlled_value_id), None)
 
     def get_value_by_label(self, label: str) -> ControlledTermValue | None:
         """Get the value matching the specified label (case-insensitive)"""
         label = label.strip().casefold()
-        return next((v for v in self.values if v.label.strip().casefold() == label), None)
+        return next(
+            (v for v in self.values if v.label and v.label.strip().casefold() == label), None
+        )
 
     @classmethod
     def get_term_by_label(
@@ -78,7 +80,7 @@ class ControlledTerm(BaseModel):
     ) -> 'ControlledTerm | None':
         """Get the term matching the specified label from a collection (case-insensitive)"""
         label = label.strip().casefold()
-        return next((t for t in terms if t.label.strip().casefold() == label), None)
+        return next((t for t in terms if (t.label or '').strip().casefold() == label), None)
 
     @property
     def _row(self) -> TableRow:
@@ -122,16 +124,18 @@ class Annotation(BaseModel):
       returns full annotations details, including labels.
     """
 
-    user_id: int = field(default=None)
-    vote_score: int = field(default=None)
+    user_id: int | None = field(default=None)
+    vote_score: int | None = field(default=None)
     votes: list = field(factory=list)
-    user = LazyProperty(User.from_json, type=User, doc='User who added the annotation')
-
-    controlled_attribute = LazyProperty(
-        ControlledTerm.from_json, type=User, doc='Term definition details'
+    user: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User who added the annotation'
     )
-    controlled_value = LazyProperty(
-        ControlledTermValue.from_json, type=User, doc='Annotation value details'
+
+    controlled_attribute: LazyProperty[ControlledTerm] = LazyProperty(
+        ControlledTerm.from_json, type=ControlledTerm, doc='Term definition details'
+    )
+    controlled_value: LazyProperty[ControlledTermValue] = LazyProperty(
+        ControlledTermValue.from_json, type=ControlledTermValue, doc='Annotation value details'
     )
 
     # Unused attributes
@@ -203,8 +207,12 @@ class ControlledTermCount(BaseModel):
 
     count: int = field(default=0, doc='')
     histogram: dict[int, int] = field(factory=dict)
-    controlled_attribute = LazyProperty(ControlledTerm.from_json, type=ControlledTerm)
-    controlled_value = LazyProperty(ControlledTermValue.from_json, type=ControlledTermValue)
+    controlled_attribute: LazyProperty[ControlledTerm] = LazyProperty(
+        ControlledTerm.from_json, type=ControlledTerm
+    )
+    controlled_value: LazyProperty[ControlledTermValue] = LazyProperty(
+        ControlledTermValue.from_json, type=ControlledTermValue
+    )
 
     @classmethod
     def from_json(
@@ -216,11 +224,11 @@ class ControlledTermCount(BaseModel):
         return super().from_json(value)
 
     @property
-    def term(self) -> str:
+    def term(self) -> str | None:
         return self.controlled_attribute.label
 
     @property
-    def value(self) -> str:
+    def value(self) -> str | None:
         return self.controlled_value.label
 
     @property

@@ -81,7 +81,7 @@ def copy_doc_signature(
                 copy_signatures(func, template_functions, exclude_args)
         # If for any reason one of these steps fail, just log the error and return the original function
         except Exception:
-            logger.exception(f'Failed to modify {func.__name__}')
+            logger.exception(f'Failed to modify {getattr(func, "__name__", func)}')
         return func
 
     return wrapper
@@ -123,7 +123,7 @@ def copy_signatures(
 
     # Create new signature and apply to function
     new_sig = signature(target_function).replace(parameters=[*fparams.values(), var_kwargs])
-    target_function.__signature__ = new_sig  # type: ignore[attr-defined]
+    target_function.__signature__ = new_sig  # ty: ignore[missing-attribute]
 
     return target_function
 
@@ -143,8 +143,8 @@ def extend_init_signature(*template_functions: Callable) -> Callable:
 
     def wrapper(target_class: type):
         # Modify init signature + docstring
-        revision = copy_doc_signature(*template_functions, target_class.__init__)  # type: ignore[misc]
-        target_class.__init__ = revision(target_class.__init__)  # type: ignore[misc]
+        revision = copy_doc_signature(*template_functions, target_class.__init__)
+        target_class.__init__ = revision(target_class.__init__)  # ty: ignore[invalid-assignment]
 
         # Include init docs in class docs
         target_class.__doc__ = target_class.__doc__ or ''

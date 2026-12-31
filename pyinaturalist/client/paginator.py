@@ -75,9 +75,14 @@ class Paginator(Iterable, AsyncIterable, Generic[T]):
                 k: v for k, v in self.request_kwargs.items() if k not in ['session', 'access_token']
             }
             _logger.debug(
-                f'Prepared paginated request: {self.request_function.__name__}'
+                f'Prepared paginated request: {self._request_function_name}'
                 f'(args={self.request_args}, kwargs={log_kwargs})'
             )
+
+    @property
+    def _request_function_name(self) -> str:
+        # A callable's repr may include bound credentials, e.g. functools.partial.
+        return getattr(self.request_function, '__name__', type(self.request_function).__name__)
 
     async def __aiter__(self) -> AsyncIterator[T]:
         """Iterate over paginated results, with non-blocking requests sent from a separate thread"""
@@ -194,6 +199,8 @@ class Paginator(Iterable, AsyncIterable, Generic[T]):
         """Log the estimated total number of requests and rate-limiting delay, and show a warning if
         the request is too large
         """
+        if self.total_results is None:
+            return
         total_requests = ceil(self.total_results / self.per_page)
         est_delay = ceil((total_requests / REQUESTS_PER_MINUTE) * 60) - 1
         _logger.info(
@@ -209,7 +216,7 @@ class Paginator(Iterable, AsyncIterable, Generic[T]):
 
     def __str__(self) -> str:
         return (
-            f'{self.__class__.__name__}(request_function={self.request_function.__name__}, '
+            f'{self.__class__.__name__}(request_function={self._request_function_name}, '
             f'fetched={self.results_fetched}/{self.total_results or "unknown"})'
         )
 
@@ -337,13 +344,13 @@ class JsonPaginatorMixin(MixinBase):
         *request_args,
         **kwargs,
     ):
-        super().__init__(request_function, None, *request_args, **kwargs)  # type: ignore
+        super().__init__(request_function, None, *request_args, **kwargs)  # ty: ignore[invalid-argument-type]
 
     def next_page(self) -> list[ResponseResult]:
         """Get the next page of results, without conversion to model objects"""
         return self._next_page()
 
-    def all(self) -> JsonResponse:  # type: ignore
+    def all(self) -> JsonResponse:  # ty: ignore[incompatible-method-override]
         results = super().all()
         return {
             'results': results,
@@ -379,7 +386,7 @@ class WrapperPaginator(Paginator):
     """Paginator class that wraps results that have already been fetched."""
 
     def __init__(self, results: list[T], *args, **kwargs):
-        super().__init__(None, None, *args, **kwargs)  # type: ignore  # no request_function
+        super().__init__(None, None, *args, **kwargs)  # ty: ignore[invalid-argument-type]  # no request_function
         self.results = results
         self.results_fetched = self.total_results = len(results)
 

@@ -199,7 +199,7 @@ def ensure_model_list(values: ResponseOrObjects) -> list[BaseModel]:
 
     values = ensure_list(values)
     if isinstance(values, BaseModelCollection) or isinstance(values[0], BaseModel):
-        return values  # type: ignore
+        return values  # ty: ignore[invalid-explicit-return]
 
     cls = detect_type(values[0])
     return [cls.from_json(value) for value in values]

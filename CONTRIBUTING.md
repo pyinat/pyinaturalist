@@ -84,14 +84,14 @@ For any new or changed behavior, add a brief high-level summary to `HISTORY.md`.
 This isn't needed for internal changes (tests, other docs, refactoring, etc.).
 
 ### Type Annotations
-All parameters and return values should have type annotations, which will be checked by `mypy` and
+All parameters and return values should have type annotations, which will be checked by `ty` and
 will show up in the documentation.
 
 ### Linting & Formatting
 Code checking and formatting tools used include:
 * [ruff (linter)](https://docs.astral.sh/ruff/linter)
 * [ruff (formatter)](https://docs.astral.sh/ruff/formatter)
-* [mypy](https://mypy.readthedocs.io/en/stable/getting_started.html)
+* [ty (type checker)](https://docs.astral.sh/ty)
 
 All of these will be run by GitHub Actions on pull requests. You can also run them locally with:
 ```bash

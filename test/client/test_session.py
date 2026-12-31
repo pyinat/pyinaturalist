@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import BytesIO
 from time import sleep
 from unittest.mock import patch
@@ -194,6 +195,10 @@ def test_session__custom_expiration():
     assert session.settings.urls_expire_after['custom-domain/*'] == 3600
     assert session.settings.urls_expire_after['api.inaturalist.org/v*/taxa*'] == 3600
     assert session.settings.urls_expire_after['*'] == CACHE_EXPIRATION['*']
+
+    # Default patterns should not be modified
+    assert 'custom-domain/*' not in CACHE_EXPIRATION
+    assert CACHE_EXPIRATION['api.inaturalist.org/v*/taxa*'] == timedelta(days=7)
 
 
 def test_session__custom_rate():

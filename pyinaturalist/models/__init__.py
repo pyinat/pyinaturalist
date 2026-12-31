@@ -6,7 +6,7 @@ See :ref:`data-models` section for usage details.
 # isort: skip_file
 from datetime import datetime, timezone
 from typing import TypeAlias
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 
 import attr
 from attr import define, validators
@@ -21,11 +21,9 @@ from pyinaturalist.models.lazy_property import LazyProperty, add_lazy_attrs, get
 # --------------------------------------------------------
 
 # Attrs class decorators with the most commonly used options
-define_model: Callable = define(auto_attribs=False, field_transformer=add_lazy_attrs)
-define_model_custom_init: Callable = define(
-    auto_attribs=False, init=False, field_transformer=add_lazy_attrs
-)
-define_model_collection: Callable = define(auto_attribs=False, order=False, slots=False)
+define_model = define(auto_attribs=False, field_transformer=add_lazy_attrs)
+define_model_custom_init = define(auto_attribs=False, init=False, field_transformer=add_lazy_attrs)
+define_model_collection = define(auto_attribs=False, order=False, slots=False)
 
 
 def field(doc: str = '', options: Iterable | None = None, metadata: dict | None = None, **kwargs):
@@ -60,6 +58,11 @@ def datetime_field(**kwargs):
 def datetime_now_field(**kwargs):
     """Field that converts date/time strings into datetime objects, and defaults to the current time"""
     return field(converter=try_datetime, factory=lambda: datetime.now(timezone.utc), **kwargs)
+
+
+def lower(value) -> str | None:
+    """Converter to change a string to lowercase, if applicable"""
+    return value.lower() if isinstance(value, str) else None
 
 
 def upper(value) -> str | None:

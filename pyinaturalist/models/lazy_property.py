@@ -5,7 +5,9 @@ from typing import Any, Generic, TypeVar, overload
 
 from attr import Attribute, Factory
 
+from pyinaturalist.constants import JsonResponse, ListResponse
 from pyinaturalist.models import BaseModel
+from pyinaturalist.models.base import _is_factory
 
 LT = TypeVar('LT')
 
@@ -50,9 +52,10 @@ class LazyProperty(property, Generic[LT]):
 
     How it's used:
 
-    1. Define an ``attrs`` class
+    1. Define an ``attrs`` class with ``auto_attribs=False``
     2. Use ``add_lazy_attrs`` as a field_transformer for the class, which adds a temporary attributes
-    3. Define a ``LazyProperty`` class attribute with a converter
+    3. Define a ``LazyProperty`` class attribute with a converter, annotated as
+       ``LazyProperty[<converter return type>]``
 
     How it works:
 
@@ -60,7 +63,9 @@ class LazyProperty(property, Generic[LT]):
     2. When ``foo`` is first accessed, it runs the converter on the temp attribute
     3. When ``foo`` is accessed again, the previously converted temp attribute will be returned
 
-    For type checking, the property's type is the return type of its converter.
+    For type checking, the property's type is the return type of its converter. The annotation is
+    needed for type checkers to include the property as an ``__init__`` param, since the temporary
+    attributes are only added at runtime. It's ignored by attrs, as long as ``auto_attribs=False``.
 
     Example::
 
@@ -68,13 +73,13 @@ class LazyProperty(property, Generic[LT]):
         def converter_func(value) -> str:
             return str(value)
 
-        def list_converter_func(value) -> List:
+        def list_converter_func(value) -> list[str]:
             return [value]
 
-        @attrs.define(field_transformer=add_lazy_attrs)
+        @attrs.define(auto_attribs=False, field_transformer=add_lazy_attrs)
         class MyModel(BaseModel):
-            str_field = LazyProperty(converter_func)
-            list_field = LazyProperty(list_converter_func)
+            str_field: LazyProperty[str] = LazyProperty(converter_func)
+            list_field: LazyProperty[list[str]] = LazyProperty(list_converter_func)
 
             # Auto-generated temp attributes will look like:
             # _str_field = field(default=None)
@@ -90,7 +95,8 @@ class LazyProperty(property, Generic[LT]):
         type: type = BaseModel,
         **converter_kwargs,
     ):
-        update_wrapper(self, converter)  # type: ignore
+        # Copies attributes like __doc__ from the converter; the wrapper does not need to be callable
+        update_wrapper(self, converter)  # ty: ignore[invalid-argument-type]
         self.converter = converter
         self.converter_kwargs = converter_kwargs
         self.default: Any = None
@@ -116,7 +122,8 @@ class LazyProperty(property, Generic[LT]):
             return self
 
         value = getattr(obj, self.temp_attr)
-        if value is None and not isinstance(self.default, Factory):
+        missing = value is None or (isinstance(value, dict) and not value)
+        if missing and not _is_factory(self.default):
             return _NULL_MODEL
         if value and not _is_model_object_or_list(value):
             value = self.converter(value, **self.converter_kwargs)
@@ -124,8 +131,10 @@ class LazyProperty(property, Generic[LT]):
 
         return value
 
-    def __set__(self, obj, raw_value):
-        """When initially setting the value, store raw data in the temp attribute"""
+    def __set__(self, obj: object, raw_value: LT | JsonResponse | ListResponse | None) -> None:
+        """When initially setting the value, store raw data in the temp attribute. A value that has
+        already been converted may also be set.
+        """
         setattr(obj, self.temp_attr, raw_value)
 
     def __set_name__(self, owner, name):
@@ -153,7 +162,7 @@ def get_lazy_properties(cls: type[BaseModel]) -> dict[str, LazyProperty]:
 
 def make_attribute(name, **kwargs):
     kwargs = {**FIELD_DEFAULTS, **kwargs}
-    return Attribute(name=name, **kwargs)
+    return Attribute(name=name, **kwargs)  # ty: ignore[unknown-argument]  # Not in attrs stubs
 
 
 # TODO: Make this more generic by looking for converter function return type instead of BaseModel?

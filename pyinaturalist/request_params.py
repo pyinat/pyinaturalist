@@ -233,7 +233,7 @@ def convert_observation_params_v2(
     if params.pop('ignore_photos', True):
         kwargs['ignore_photos'] = 1
 
-    return ofvs, photos, sounds, photo_ids, params, kwargs  # type: ignore
+    return ofvs, photos, sounds, photo_ids, params, kwargs  # ty: ignore[invalid-explicit-return]
 
 
 def convert_ofv_params(params: RequestParams) -> list[dict]:

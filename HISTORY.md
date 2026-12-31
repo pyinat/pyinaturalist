@@ -52,6 +52,7 @@ Supported resources include:
 ### Models
 * Add an `Observation.formatted_location` property (coordinates + geoprivacy)
 * Add an `Observation.place_str` property (fall back to coordinates if `place_guess` is missing)
+* Model attributes that may be missing from API responses are now typed as optional, so type checkers will flag unchecked `None` values
 
 Add the following new attributes, mostly from v2 API responses:
 <details>

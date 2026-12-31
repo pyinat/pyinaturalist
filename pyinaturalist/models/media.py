@@ -1,3 +1,4 @@
+from datetime import datetime
 from io import BytesIO
 from typing import BinaryIO
 
@@ -12,7 +13,6 @@ from pyinaturalist.constants import (
     PHOTO_CC_BASE_URL,
     PHOTO_INFO_BASE_URL,
     PHOTO_SIZES,
-    DateTime,
     JsonResponse,
     TableRow,
 )
@@ -22,23 +22,28 @@ from pyinaturalist.models import BaseModel, datetime_field, define_model, field
 
 @define_model
 class BaseMedia(BaseModel):
-    attribution: str = field(default=None, doc='Full license attribution')
-    attribution_name: str = field(default=None, doc='Name to use in attribution')
-    hidden: bool = field(default=None, doc='Indicates if the file is hidden')
-    license_code: str = field(
+    attribution: str | None = field(default=None, doc='Full license attribution')
+    attribution_name: str | None = field(default=None, doc='Name to use in attribution')
+    hidden: bool | None = field(default=None, doc='Indicates if the file is hidden')
+    license_code: str | None = field(
         default=None,
         converter=format_license,
         options=ALL_LICENSES,
         doc='Creative Commons license code',
     )
-    original_filename: str = field(default=None, doc='Original filename uploaded to iNaturalist')
-    created_at: DateTime = datetime_field(doc='Date the file was added to iNaturalist')
-    updated_at: DateTime = datetime_field(doc='Date the file was last updated on iNaturalist')
+    original_filename: str | None = field(
+        default=None, doc='Original filename uploaded to iNaturalist'
+    )
+    created_at: datetime | None = datetime_field(doc='Date the file was added to iNaturalist')
+    updated_at: datetime | None = datetime_field(
+        doc='Date the file was last updated on iNaturalist'
+    )
 
     @property
-    def ext(self) -> str:
+    def ext(self) -> str | None:
         """File extension from URL"""
-        return self.url.lower().split('.')[-1].split('?')[0]  # type: ignore
+        url = getattr(self, 'url', None)  # Defined by subclasses
+        return url.lower().split('.')[-1].split('?')[0] if url else None
 
     @property
     def has_cc_license(self) -> bool:
@@ -58,21 +63,26 @@ class Photo(BaseMedia):
     * `GET /taxa <https://api.inaturalist.org/v1/docs/#!/Taxa/get_taxa>`
     """
 
-    observation_id: int = field(default=None, doc='Associated observation ID')
+    observation_id: int | None = field(default=None, doc='Associated observation ID')
     original_dimensions: tuple[int, int] = field(
         converter=format_dimensions, default=(0, 0), doc='Dimensions of original image'
     )
-    url: str = field(default=None, doc='Image URL; see properties for URLs of specific image sizes')
-    user_id: int = field(default=None, doc='Associated user ID')
-    type: str = field(default=None, doc='Photo type')
-    _url_format: str = field(init=False, repr=False, default=None)
+    url: str | None = field(
+        default=None, doc='Image URL; see properties for URLs of specific image sizes'
+    )
+    user_id: int | None = field(default=None, doc='Associated user ID')
+    type: str | None = field(default=None, doc='Photo type')
+    _url_format: str | None = field(init=False, repr=False, default=None)
 
     # Unused attributes
     # flags: List = field(factory=list)
     # native_page_url: str = field(default=None)
     # native_photo_id: str = field(default=None)
 
-    def __attrs_post_init__(self):
+    def __attrs_post_init__(self) -> None:
+        if not self.url and self.id is None:
+            return
+
         # If there's no URL, make a guess based on ID and license:
         self.url = self.url or (
             f'{PHOTO_CC_BASE_URL}/{self.id}/original.jpg'
@@ -113,9 +123,10 @@ class Photo(BaseMedia):
         return self.url_size('medium')
 
     @property
-    def mimetype(self) -> str:
+    def mimetype(self) -> str | None:
         """MIME type of the image"""
-        return f'image/{self.ext.replace("jpg", "jpeg")}'
+        ext = self.ext
+        return f'image/{ext.replace("jpg", "jpeg")}' if ext else None
 
     @property
     def original_url(self) -> str | None:
@@ -146,6 +157,8 @@ class Photo(BaseMedia):
     def open(self, size: str = 'large') -> BinaryIO:
         """Download the image and return as a file-like object"""
         url = self.url_size(size) or self.url
+        if not url:
+            raise ValueError('Photo has no URL')
         return BytesIO(requests.get(url, stream=True).raw.read())
 
     def show(self, size: str = 'large'):
@@ -179,23 +192,26 @@ class Photo(BaseMedia):
 class IconPhoto(Photo):
     """:fa:`camera` Class used for displaying an iconic taxon in place of a taxon photo"""
 
-    iconic_taxon_name: str = field(default=None, doc='Iconic taxon name')
+    iconic_taxon_name: str | None = field(default=None, doc='Iconic taxon name')
 
     def __attrs_post_init__(self):
-        self._url_format = self.url.replace('.png', '-{size}px.png')
+        if self.url:
+            self._url_format = self.url.replace('.png', '-{size}px.png')
         self.url = self.medium_url
 
     @classmethod
     def from_iconic_taxon(cls, iconic_taxon_name: str):
         url = f'{ICONIC_TAXA_BASE_URL}/{iconic_taxon_name.lower()}.png'
-        return cls(url=url)  # type: ignore  # A weird false positive as of mypy 0.950
+        return cls(url=url)
 
     @property
     def icon_url(self) -> str | None:
         """Image URL (32px icon size)"""
         return self.url_size('icon')
 
-    def url_size(self, size: str) -> str:
+    def url_size(self, size: str) -> str | None:
+        if not self._url_format:
+            return None
         size = size.replace('thumbnail', 'square').replace('thumb', 'square')
         return self._url_format.format(size=ICON_SIZES.get(size, 'square'))
 
@@ -212,11 +228,11 @@ class Sound(BaseMedia):
     * `GET /taxa <https://api.inaturalist.org/v1/docs/#!/Taxa/get_taxa>`
     """
 
-    file_content_type: str = field(default=None)
-    file_url: str = field(default=None)
-    native_sound_id: str = field(default=None)
-    secret_token: str = field(default=None)
-    subtype: str = field(default=None)
+    file_content_type: str | None = field(default=None)
+    file_url: str | None = field(default=None)
+    native_sound_id: str | None = field(default=None)
+    secret_token: str | None = field(default=None)
+    subtype: str | None = field(default=None)
 
     # Unused attributes
     # flags: List = field(factory=list)
@@ -231,11 +247,11 @@ class Sound(BaseMedia):
 
     # Aliases
     @property
-    def mimetype(self) -> str:
+    def mimetype(self) -> str | None:
         return self.file_content_type
 
     @property
-    def url(self) -> str:
+    def url(self) -> str | None:
         return self.file_url
 
     @property

@@ -10,8 +10,8 @@ from pyinaturalist.request_params import get_interval_ranges
 # imported first so type checkers use its types, and imported again last so it takes precedence at
 # runtime.
 from pyinaturalist.v1 import *
-from pyinaturalist.v0 import *  # type: ignore[assignment]
-from pyinaturalist.v2 import *  # type: ignore[assignment]
+from pyinaturalist.v0 import *
+from pyinaturalist.v2 import *
 from pyinaturalist.v1 import *
 
 # For disambiguation

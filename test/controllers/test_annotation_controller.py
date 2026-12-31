@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import pytest
+from requests_mock import Mocker
 
 from pyinaturalist.client import iNatClient
 from pyinaturalist.constants import API_V1, API_V2
@@ -118,6 +119,23 @@ def test_create__by_label(get_access_token, requests_mock):
     assert request.qs['controlled_attribute_id'] == ['17']
     assert request.qs['controlled_value_id'] == ['18']
     assert request.qs['resource_id'] == ['164609837']
+
+
+@pytest.mark.parametrize(
+    'term_id, value_id, error',
+    [(None, 18, 'Annotation term not found'), (17, None, 'Missing annotation term or value ID')],
+)
+def test_create__missing_id(
+    requests_mock: Mocker, term_id: int | None, value_id: int | None, error: str
+) -> None:
+    term = {'id': term_id, 'label': 'Alive or Dead', 'values': [{'id': value_id, 'label': 'Alive'}]}
+    requests_mock.get(f'{API_V1}/controlled_terms', json={'results': [term]})
+
+    with pytest.raises(ValueError, match=error):
+        iNatClient().annotations.create(
+            164609837, term='Alive or Dead', value='Alive', access_token='token'
+        )
+    assert [request.method for request in requests_mock.request_history] == ['GET']
 
 
 def test_create__missing_term_value_pair():

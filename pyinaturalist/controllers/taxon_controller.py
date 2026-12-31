@@ -120,7 +120,8 @@ class TaxonController(BaseController):
     def _populate_all(self, taxa: list[Taxon], **params) -> list[Taxon]:
         """Populate all autocomplete matches with a full taxon record"""
         taxa_by_id = {t.id: t for t in taxa}
-        full_taxa_by_id = {t.id: t for t in self.from_ids(list(taxa_by_id), **params).all()}
+        taxon_ids = [tid for tid in taxa_by_id if tid is not None]
+        full_taxa_by_id = {t.id: t for t in self.from_ids(taxon_ids, **params).all()}
         # These haven't been returned to the user yet, so we can replace them rather than modify in-place
         results = [full_taxa_by_id[tid] for tid in taxa_by_id if tid in full_taxa_by_id]
         for taxon in results:
@@ -153,6 +154,8 @@ class TaxonController(BaseController):
         # Don't overwrite these keys if set by a previous API call
         preserve_keys = {'listed_taxa', 'matched_term', 'names'}
 
+        if taxon.id is None:
+            raise ValueError('Taxon must have an ID to be populated')
         full_taxon = self.from_ids(taxon.id, **params).one()
         for key in set(fields_dict(Taxon).keys()) - preserve_keys:
             # Use getters/setters for LazyProperty instead of temp attrs (cls.foo vs cls._foo)

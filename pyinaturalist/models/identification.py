@@ -20,11 +20,15 @@ class Comment(BaseModel):
 
     body: str = field(default='', doc='Comment text')
     created_at: datetime = datetime_now_field(doc='Date and time the comment was created')
-    hidden: bool = field(default=None, doc='Indicates if the comment is hidden')
-    user = LazyProperty(User.from_json, type=User, doc='User that added the comment or ID')
-    updated_at: datetime = field(default=None, doc='Date and time the comment was last updated')
-    parent_id: int = field(default=None, doc='ID of the parent object')
-    parent_type: str = field(
+    hidden: bool | None = field(default=None, doc='Indicates if the comment is hidden')
+    user: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User that added the comment or ID'
+    )
+    updated_at: datetime | None = field(
+        default=None, doc='Date and time the comment was last updated'
+    )
+    parent_id: int | None = field(default=None, doc='ID of the parent object')
+    parent_type: str | None = field(
         default=None, doc='Type of parent object (Observation, Project, or User)'
     )
 
@@ -43,7 +47,7 @@ class Comment(BaseModel):
 
     @property
     def username(self) -> str:
-        return self.user.login if self.user else ''
+        return self.user.login or ''
 
     @property
     def _row(self) -> TableRow:
@@ -65,26 +69,30 @@ class Identification(Comment):
     `GET /identifications <https://api.inaturalist.org/v1/docs/#!/Identifications/get_identifications>`_.
     """
 
-    category: str = field(default=None, options=ID_CATEGORIES, doc='Identification category')
-    current: bool = field(
+    category: str | None = field(default=None, options=ID_CATEGORIES, doc='Identification category')
+    current: bool | None = field(
         default=None, doc='Indicates if the identification is the currently accepted one'
     )
-    current_taxon: bool = field(default=None)
-    disagreement: bool = field(
+    current_taxon: bool | None = field(default=None)
+    disagreement: bool | None = field(
         default=None, doc='Indicates if this identification disagrees with previous ones'
     )
-    own_observation: bool = field(
+    own_observation: bool | None = field(
         default=None, doc='Indicates if the identifier is also the observer'
     )
-    previous_observation_taxon_id: int = field(default=None, doc='Previous observation taxon ID')
-    observation_id: int = field(default=None, doc='ID of the observation being identified')
-    taxon_change_id: int = field(default=None, doc='ID of the taxon change, if any')
-    taxon_change_type: str = field(default=None, doc='Type of taxon change, if any')
-    taxon_change: bool = field(default=None)
-    vision: bool = field(
+    previous_observation_taxon_id: int | None = field(
+        default=None, doc='Previous observation taxon ID'
+    )
+    observation_id: int | None = field(default=None, doc='ID of the observation being identified')
+    taxon_change_id: int | None = field(default=None, doc='ID of the taxon change, if any')
+    taxon_change_type: str | None = field(default=None, doc='Type of taxon change, if any')
+    taxon_change: bool | None = field(default=None)
+    vision: bool | None = field(
         default=None, doc='Indicates if the taxon was selected from computer vision results'
     )
-    taxon = LazyProperty(Taxon.from_json, type=Taxon, doc='Identification taxon')
+    taxon: LazyProperty[Taxon] = LazyProperty(
+        Taxon.from_json, type=Taxon, doc='Identification taxon'
+    )
     _populate_id_attrs = ['taxon_id']
 
     @property
@@ -107,7 +115,7 @@ class Identification(Comment):
             'Taxon ID': self.taxon.id,
             'Taxon': f'{self.taxon.emoji} {self.taxon.rich_full_name}',
             'User': self.user.login,
-            'Category': self.category.title(),
+            'Category': (self.category or '').title(),
             'From CV': self.vision,
         }
 

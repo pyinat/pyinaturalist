@@ -81,7 +81,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
 
     def __init__(
         self,
-        cache_file: FileOrPath = CACHE_FILE,
+        cache_file: PathOrStr = CACHE_FILE,
         cache_control: bool = True,
         expire_after: ExpirationTime | None = None,
         urls_expire_after: ExpirationPatterns | None = None,
@@ -129,9 +129,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
                 and/or :py:class:`~requests_ratelimiter.requests_ratelimiter.LimiterSession`
         """
         # Extend default URL expiration patterns with user-provided ones, if any
-        url_patterns = CACHE_EXPIRATION
-        if urls_expire_after:
-            url_patterns.update(urls_expire_after)
+        url_patterns: ExpirationPatterns = {**CACHE_EXPIRATION, **(urls_expire_after or {})}
         self.read_timeout = timeout
         self.write_timeout = write_timeout
 
@@ -144,7 +142,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
             bucket_class = SQLiteBucket
             bucket_kwargs['use_file_lock'] = True
 
-        super().__init__(  # type: ignore  # false positive
+        super().__init__(
             # Cache settings
             cache_name=cache_file,
             backend='sqlite',
@@ -215,22 +213,21 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
 
         # Convert any datetimes in request body, and read any files or URLs for uploading
         json = preprocess_request_body(json)
-        if files:
-            files = {'file': ensure_file_obj(files, self)}  # type: ignore
+        request_files = {'file': ensure_file_obj(files, self)} if files else None
 
         # Convert into a PreparedRequest
         return Request(
             method=method,
             url=url,
             data=data,
-            files=files,
+            files=request_files,
             headers=headers,
             json=json,
             params=params,
             **kwargs,
         )
 
-    def request(  # type: ignore
+    def request(  # ty: ignore[incompatible-method-override]
         self,
         method: str,
         url: str,
@@ -312,7 +309,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
             response.raise_for_status()
         return response
 
-    def send(  # type: ignore[override]
+    def send(  # ty: ignore[incompatible-method-override]
         self,
         request: AnyRequest,
         dry_run: bool = False,
@@ -337,15 +334,16 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
         read timeouts. The ``timeout`` argument will be used as the read timeout.
         """
         if not isinstance(request, PreparedRequest):
-            request = super().prepare_request(request)
+            request = super().prepare_request(request)  # ty: ignore[invalid-argument-type]
+        method = request.method or ''
         if timeout is _UNSET:
-            timeout = RequestTimeout(request.method, self.read_timeout, self.write_timeout)
+            timeout = RequestTimeout(method, self.read_timeout, self.write_timeout)
 
         if _logger.level <= INFO:
             _logger.info(format_request(request, dry_run, timeout=timeout))
 
         # Make a mock request, if specified
-        if dry_run or is_dry_run_enabled(request.method):
+        if dry_run or is_dry_run_enabled(method):
             return MockResponse(request)
 
         # Send the request and validate the response
@@ -355,7 +353,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
                 expire_after=expire_after,
                 refresh=refresh,
                 force_refresh=force_refresh,
-                timeout=timeout,  # type: ignore[arg-type]
+                timeout=timeout,
                 **kwargs,
             )
         # Handle connection errors not captured by urllib3 retry handling (write timeouts, remote disconnects);
@@ -437,7 +435,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
             return self.send(request, **kwargs)
         # Save decoded JSON on response object, to avoid decoding twice
         else:
-            response.json = lambda **kwargs: response_json  # type: ignore
+            response.json = lambda **kwargs: response_json
             return response
 
     def close(self):
@@ -536,7 +534,7 @@ class MockResponse(CachedResponse):
             'access_token': '',
             'id': 'placeholder-id',
         }
-        default_kwargs = {
+        default_kwargs: dict[str, Any] = {
             'headers': {'Cache-Control': 'no-store'},
             'request': request or PreparedRequest(),
             'status_code': 200,
@@ -596,8 +594,8 @@ def _format_expiration(response: Response) -> str:
         return 'not cached'
     if TYPE_CHECKING:
         assert isinstance(response, CachedResponse)
-    if response.expires:
-        expires_delta = timedelta(seconds=response.expires_delta)
+    if (expires_seconds := response.expires_delta) is not None:
+        expires_delta = timedelta(seconds=expires_seconds)
         expires_str = f'expires in {expires_delta}'
     else:
         expires_str = 'never expires'

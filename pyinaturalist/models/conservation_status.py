@@ -1,11 +1,11 @@
 """Models for additional taxon conservation statuses"""
 
 import re
+from datetime import datetime
 from logging import getLogger
 
 from attr import define
 
-from pyinaturalist.constants import DateTime
 from pyinaturalist.models import (
     BaseModel,
     LazyProperty,
@@ -98,28 +98,34 @@ class ConservationStatus(BaseModel):
       :v1:`GET /observation/{id}/taxon_summary <Observations/get_observations_id_taxon_summary>`
     """
 
-    authority: str = field(default=None, doc='Data source for conservation status')
-    created_at: DateTime = datetime_field(doc='Date and time the record was created')
-    description: str = field(default=None, doc='Description of conservation status')
-    geoprivacy: str = field(
+    authority: str | None = field(default=None, doc='Data source for conservation status')
+    created_at: datetime | None = datetime_field(doc='Date and time the record was created')
+    description: str | None = field(default=None, doc='Description of conservation status')
+    geoprivacy: str | None = field(
         default=None,
         doc='Default geoprivacy level; may be obscured or private for protected species',
     )
-    iucn: int = field(default=None, doc='IUCN ID, if applicable')
-    source_id: int = field(default=None)
-    status: str = field(default=None, converter=upper, doc='Short code for conservation status')
-    _derived_status_name: str = field(default=None, repr=False)
-    _original_status_name: str = field(default=None, repr=False)
-    taxon_id: int = field(default=None, doc='Taxon ID')
-    updated_at: DateTime = datetime_field(doc='Date and time the record was last updated')
-    url: str = field(default=None, doc='Link to data source with more details')
+    iucn: int | None = field(default=None, doc='IUCN ID, if applicable')
+    source_id: int | None = field(default=None)
+    status: str | None = field(
+        default=None, converter=upper, doc='Short code for conservation status'
+    )
+    _derived_status_name: str | None = field(default=None, repr=False)
+    _original_status_name: str | None = field(default=None, repr=False)
+    taxon_id: int | None = field(default=None, doc='Taxon ID')
+    updated_at: datetime | None = datetime_field(doc='Date and time the record was last updated')
+    url: str | None = field(default=None, doc='Link to data source with more details')
 
     # Lazy-loaded nested model objects
-    place = LazyProperty(
+    place: LazyProperty[Place] = LazyProperty(
         Place.from_json, type=Place, doc='Location that the conservation status applies to'
     )
-    updater = LazyProperty(User.from_json, type=User, doc='User that last updated the record')
-    user = LazyProperty(User.from_json, type=User, doc='User that created the record')
+    updater: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User that last updated the record'
+    )
+    user: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User that created the record'
+    )
 
     # TODO: Are these needed? They appear to be redundant with `status` and `status_name`
     # iucn_status: str = field(default=None)
@@ -136,7 +142,7 @@ class ConservationStatus(BaseModel):
         user_id: int | None = None,
         **kwargs,
     ):
-        self.__attrs_init__(**kwargs)  # type: ignore
+        self.__attrs_init__(**kwargs)
         if status_name:
             self._original_status_name = status_name
         if place_id:
@@ -171,7 +177,9 @@ class ConservationStatus(BaseModel):
         _'imperiled (S2S3B) in Nova Scotia, CA'_
         """
         # Avoid dusplication when the status name and code are the same (e.g., 'extinct (EXTINCT)')
-        status_code_str = f' ({self.status})' if self.status_name != self.status.lower() else ''
+        status_code_str = (
+            f' ({self.status})' if self.status and self.status_name != self.status.lower() else ''
+        )
         place_str = f' in {self.place_name}' if self.place_name else ''
         return f'{self.status_name}{status_code_str}{place_str}'
 
@@ -222,17 +230,17 @@ class TaxonSummary(BaseModel):
     :v1:`GET /observations/{id}/taxon_summary <Observations/get_observations_id_taxon_summary>`
     """
 
-    conservation_status = LazyProperty(
+    conservation_status: LazyProperty[ConservationStatus] = LazyProperty(
         ConservationStatus.from_json,
         type=ConservationStatus,
         doc='Conservation status of the taxon in the observation location',
     )
-    listed_taxon = LazyProperty(
+    listed_taxon: LazyProperty[ListedTaxon] = LazyProperty(
         ListedTaxon.from_json,
         type=ListedTaxon,
         doc='Details about the taxon on an "original" life list',
     )
-    wikipedia_summary: str = field(default=None, doc='Taxon summary from Wikipedia article')
+    wikipedia_summary: str | None = field(default=None, doc='Taxon summary from Wikipedia article')
 
     @property
     def _str_attrs(self) -> list[str]:

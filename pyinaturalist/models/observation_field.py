@@ -36,13 +36,13 @@ class ObservationField(BaseModel):
 
     allowed_values: list[str] = field(converter=safe_split, factory=list)
     created_at: datetime = datetime_now_field(doc='Date and time the observation field was created')
-    datatype: str = field(default=None)  # Enum
-    description: str = field(default=None)
-    name: str = field(default=None)
+    datatype: str | None = field(default=None)  # Enum
+    description: str | None = field(default=None)
+    name: str | None = field(default=None)
     updated_at: datetime = datetime_now_field(doc='Date and time the observation field was updated')
-    user_id: int = field(default=None)
-    users_count: int = field(default=None)
-    values_count: int = field(default=None)
+    user_id: int | None = field(default=None)
+    users_count: int | None = field(default=None)
+    values_count: int | None = field(default=None)
 
     # Unused attributes
     # description_autocomplete: str = field(default=None)
@@ -68,21 +68,21 @@ class ObservationFieldValue(BaseModel):
     from `GET /observations <https://api.inaturalist.org/v1/docs/#!/Observations/get_observations>`_.
     """
 
-    datatype: str = field(default=None)  # Enum
-    field_id: int = field(default=None)
-    name: str = field(default=None)
-    updater_id: int = field(
+    datatype: str | None = field(default=None)  # Enum
+    field_id: int | None = field(default=None)
+    name: str | None = field(default=None)
+    updater_id: int | None = field(
         default=None, doc='ID of user who last updated the observation field value'
     )
-    value: OFVValue = field(default=None)
+    value: OFVValue | None = field(default=None)
 
-    observation_field = LazyProperty(
+    observation_field: LazyProperty[ObservationField] = LazyProperty(
         ObservationField.from_json, type=ObservationField, doc='Observation field definition'
     )
-    taxon = LazyProperty(
+    taxon: LazyProperty[Taxon] = LazyProperty(
         Taxon.from_json, type=Taxon, doc='Taxon that the observation field applies to'
     )
-    user = LazyProperty(
+    user: LazyProperty[User] = LazyProperty(
         User.from_json, type=User, doc='User who applied the observation field value'
     )
     _populate_id_attrs = ['taxon_id', 'user_id']
@@ -98,7 +98,7 @@ class ObservationFieldValue(BaseModel):
         if self.datatype in OFV_DATATYPES and self.value is not None:
             converter = OFV_DATATYPES[self.datatype]
             try:
-                self.value = converter(self.value)
+                self.value = converter(self.value)  # ty: ignore[invalid-argument-type]
             except (TypeError, ValueError) as e:
                 logger.debug(f'Failed to convert {self.name}="{self.value}" to {converter}: {e}')
                 self.value = None

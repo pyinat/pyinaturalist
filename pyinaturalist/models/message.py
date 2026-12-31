@@ -1,4 +1,6 @@
-from pyinaturalist.constants import DATETIME_SHORT_FORMAT, DateTime, TableRow
+from datetime import datetime
+
+from pyinaturalist.constants import DATETIME_SHORT_FORMAT, TableRow
 from pyinaturalist.models import BaseModel, LazyProperty, User, datetime_field, define_model, field
 
 
@@ -8,26 +10,26 @@ class Message(BaseModel):
     :v1:`GET /messages <Messages/get_messages>`
     """
 
-    user_id: int = field(default=None, doc='Corresponding user ID')
-    thread_id: int = field(default=None, doc='Message thread ID')
-    subject: str = field(default=None, doc='Message subject')
-    body: str = field(default=None, doc='Message body')
-    read_at: DateTime = datetime_field(doc='When the message was read')
-    created_at: DateTime = datetime_field(doc='When the message was sent')
-    updated_at: DateTime = datetime_field(doc='When the message was last edited')
+    user_id: int | None = field(default=None, doc='Corresponding user ID')
+    thread_id: int | None = field(default=None, doc='Message thread ID')
+    subject: str | None = field(default=None, doc='Message subject')
+    body: str | None = field(default=None, doc='Message body')
+    read_at: datetime | None = datetime_field(doc='When the message was read')
+    created_at: datetime | None = datetime_field(doc='When the message was sent')
+    updated_at: datetime | None = datetime_field(doc='When the message was last edited')
     thread_flags: list[str] = field(factory=list)
-    thread_messages_count: int = field(default=None, doc='Number of messages in the thread')
-    comments_count: int = field(
+    thread_messages_count: int | None = field(default=None, doc='Number of messages in the thread')
+    comments_count: int | None = field(
         default=None, doc='Number of comments on the observation this message relates to'
     )
 
-    from_user = LazyProperty(User.from_json, type=User, doc='Message sender')
-    to_user = LazyProperty(User.from_json, type=User, doc='Message recipient')
+    from_user: LazyProperty[User] = LazyProperty(User.from_json, type=User, doc='Message sender')
+    to_user: LazyProperty[User] = LazyProperty(User.from_json, type=User, doc='Message recipient')
 
     @property
     def truncated_body(self):
         """Comment text, truncated"""
-        truncated_body = self.body.replace('\n', ' ').strip()
+        truncated_body = (self.body or '').replace('\n', ' ').strip()
         if len(truncated_body) > 50:
             truncated_body = truncated_body[:47].strip() + '...'
         return truncated_body

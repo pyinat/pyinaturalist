@@ -2,7 +2,7 @@
 from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, BinaryIO, Literal, TypeAlias, get_args
+from typing import IO, Any, BinaryIO, Literal, TypeAlias, get_args
 
 from dateutil.relativedelta import relativedelta
 from platformdirs import user_data_dir
@@ -362,12 +362,3 @@ TemplateFunction: TypeAlias = (
     Any  # Cannot use Callable/Protocol, as these will not allow a mix of signatures
 )
 TimeInterval: TypeAlias = str | timedelta | relativedelta
-
-# For type checking purposes, some nullable attrs need to be marked as Optional.
-# For documentation purposes, this is redundant since all keyword args are optional.
-if TYPE_CHECKING:
-    Coordinates: TypeAlias = tuple[float, float] | None
-    DateTime: TypeAlias = datetime | None
-else:
-    Coordinates: TypeAlias = tuple[float, float]
-    DateTime: TypeAlias = datetime

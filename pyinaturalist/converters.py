@@ -19,7 +19,6 @@ from pyinaturalist.constants import (
     HISTOGRAM_INTERVALS,
     MAX_FILESIZE,
     AnyFile,
-    Coordinates,
     Dimensions,
     HistogramResponse,
     JsonResponse,
@@ -115,7 +114,7 @@ def convert_isoformat(value: date | datetime | str) -> str:
     return value.isoformat()
 
 
-def convert_lat_long(obj: dict | list | None | str) -> Coordinates | None:
+def convert_lat_long(obj: dict | list | None | str) -> tuple[float, float] | None:
     """Convert a coordinate pair as a dict, list, or string into a pair of floats, if valid"""
     if not obj:
         return None
@@ -199,10 +198,10 @@ def ensure_file_obj(value: AnyFile, session: Session | None = None) -> IO:
     if isinstance(value, str) and URL_PATTERN.match(value):
         session = session or Session()
         response = session.get(value)
-        file_obj: IO = response.raw  # type: ignore  # HTTPResponse acts as an IO class
+        file_obj: IO = response.raw  # HTTPResponse acts as an IO class
         try:
-            file_size = int(response.headers.get('Content-Length'))  # type: ignore [arg-type]
-        except (TypeError, ValueError):
+            file_size = int(response.headers.get('Content-Length', 0))
+        except ValueError:
             pass
     # Load from local file path
     elif isinstance(value, (str, Path)):
@@ -213,7 +212,7 @@ def ensure_file_obj(value: AnyFile, session: Session | None = None) -> IO:
     elif hasattr(value, 'read'):
         file_obj = value
     else:
-        file_obj = BytesIO(value)  # type: ignore [arg-type]
+        file_obj = BytesIO(value)
 
     # Verify maximum file size
     if not file_size and hasattr(file_obj, 'seek'):
@@ -321,7 +320,7 @@ def try_float(value: Any) -> float | None:
         return None
 
 
-def try_float_pair(*values: Any) -> Coordinates | None:
+def try_float_pair(*values: Any) -> tuple[float, float] | None:
     """Convert a pair of coordinate values to floats, if both are valid; return ``None`` otherwise"""
     if len(values) != 2:
         return None
@@ -331,7 +330,7 @@ def try_float_pair(*values: Any) -> Coordinates | None:
         return None
 
 
-def try_int(value: Any) -> float | None:
+def try_int(value: Any) -> int | None:
     """Convert a value to a int, if valid; return ``None`` otherwise"""
     try:
         return int(value)

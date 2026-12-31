@@ -1,5 +1,6 @@
 from asyncio import get_event_loop
 from copy import deepcopy
+from functools import partial
 from unittest.mock import patch
 
 import pytest
@@ -170,6 +171,16 @@ def test_str():
 
     paginator.total_results = 50
     assert '0/50' in str(paginator)
+
+
+def test_paginator__partial_hides_access_token(caplog: pytest.LogCaptureFixture) -> None:
+    request = partial(get_observations, access_token='private-token')
+    with caplog.at_level('DEBUG', logger='pyinaturalist.client.paginator'):
+        paginator = Paginator(request, Observation)
+
+    assert 'Prepared paginated request' in caplog.text
+    assert 'private-token' not in caplog.text
+    assert 'private-token' not in str(paginator)
 
 
 def test_wrapper_paginator():

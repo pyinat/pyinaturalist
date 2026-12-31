@@ -9,9 +9,7 @@ from pyinaturalist.constants import (
     HISTOGRAM_INTERVALS,
     INAT_BASE_URL,
     QUALITY_GRADES,
-    Coordinates,
     DateOrInt,
-    DateTime,
     HistogramResponse,
     JsonResponse,
     TableRow,
@@ -47,9 +45,9 @@ from pyinaturalist.models import (
 class Application(BaseModel):
     """:fa:`display` An iNaturalist mobile or third-party application"""
 
-    icon: str = field(default=None, doc='Application icon URL')
-    name: str = field(default=None, doc='Application name')
-    url: str = field(default=None, doc='Application URL')
+    icon: str | None = field(default=None, doc='Application icon URL')
+    name: str | None = field(default=None, doc='Application name')
+    url: str | None = field(default=None, doc='Application URL')
 
     @property
     def _str_attrs(self) -> list[str]:
@@ -61,17 +59,19 @@ class Flag(BaseModel):
     """:fa:`flag` A flag on an observation"""
 
     comment = field(default=None, doc='Flag comment')
-    created_at: datetime = datetime_field(doc='Date and time the flag was created')
-    flag: str = field(default=None, doc='Flag type')
-    flaggable_content: str = field(default=None)
-    flaggable_id: int = field(default=None)
-    flaggable_type: str = field(default=None)
-    flaggable_user_id: int = field(default=None)
-    resolved: bool = field(default=None)
-    resolver_id: int = field(default=None)
-    resolved_at: datetime = datetime_field(doc='Date and time the flag was resolved')
-    updated_at: datetime = datetime_field(doc='Date and time the flag was last updated')
-    user = LazyProperty(User.from_json, type=User, doc='User that added the flag')
+    created_at: datetime | None = datetime_field(doc='Date and time the flag was created')
+    flag: str | None = field(default=None, doc='Flag type')
+    flaggable_content: str | None = field(default=None)
+    flaggable_id: int | None = field(default=None)
+    flaggable_type: str | None = field(default=None)
+    flaggable_user_id: int | None = field(default=None)
+    resolved: bool | None = field(default=None)
+    resolver_id: int | None = field(default=None)
+    resolved_at: datetime | None = datetime_field(doc='Date and time the flag was resolved')
+    updated_at: datetime | None = datetime_field(doc='Date and time the flag was last updated')
+    user: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User that added the flag'
+    )
     _populate_id_attrs = ['user_id']
 
     # Unused attributes
@@ -80,7 +80,7 @@ class Flag(BaseModel):
     # user_id: int = field(default=None, doc='ID of the user who created the flag')
 
     @property
-    def username(self) -> str:
+    def username(self) -> str | None:
         return self.user.login
 
     @property
@@ -92,16 +92,18 @@ class Flag(BaseModel):
 class QualityMetric(BaseModel):
     """:fa:`list-check` An observation quality metric added by a user to an observation"""
 
-    agree: bool = field(default=None, doc='Indicates if the user agrees with this metric')
-    metric: str = field(default=None, doc='Quality metric name')
-    user = LazyProperty(User.from_json, type=User, doc='User that added the metric')
+    agree: bool | None = field(default=None, doc='Indicates if the user agrees with this metric')
+    metric: str | None = field(default=None, doc='Quality metric name')
+    user: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User that added the metric'
+    )
     _populate_id_attrs = ['user_id']
 
     # Unused attributes
     # user_id: int = field(default=None, doc='ID of the user who added the metric')
 
     @property
-    def username(self) -> str:
+    def username(self) -> str | None:
         return self.user.login
 
     @property
@@ -122,17 +124,19 @@ class QualityMetric(BaseModel):
 class Vote(BaseModel):
     """:fa:`check` A vote on a data quality assessment metric"""
 
-    created_at: datetime = datetime_field(doc='Date and time the vote was created')
-    user = LazyProperty(User.from_json, type=User, doc='User that added the vote')
-    vote_flag: bool = field(default=None)
-    vote_scope: str = field(default=None)
+    created_at: datetime | None = datetime_field(doc='Date and time the vote was created')
+    user: LazyProperty[User] = LazyProperty(
+        User.from_json, type=User, doc='User that added the vote'
+    )
+    vote_flag: bool | None = field(default=None)
+    vote_scope: str | None = field(default=None)
     _populate_id_attrs = ['user_id']
 
     # Unused attributes
     # user_id: int = field(default=None, doc='ID of the user who voted')
 
     @property
-    def username(self) -> str:
+    def username(self) -> str | None:
         return self.user.login
 
     @property
@@ -161,71 +165,79 @@ class Observation(BaseModel):
     """
 
     created_at: datetime = datetime_now_field(doc='Date and time the observation was created')
-    captive: bool = field(
+    captive: bool | None = field(
         default=None, doc='Indicates if the organism is non-wild (captive or cultivated)'
     )
-    community_taxon_id: int = field(default=None, doc='The current community identification taxon')
-    context_geoprivacy: str = field(default=None)
-    context_taxon_geoprivacy: str = field(default=None)
-    context_user_geoprivacy: str = field(default=None)
-    description: str = field(default=None, doc='Observation description')
-    geoprivacy: str = field(default=None, options=GEOPRIVACY_LEVELS, doc='Location privacy level')
+    community_taxon_id: int | None = field(
+        default=None, doc='The current community identification taxon'
+    )
+    context_geoprivacy: str | None = field(default=None)
+    context_taxon_geoprivacy: str | None = field(default=None)
+    context_user_geoprivacy: str | None = field(default=None)
+    description: str | None = field(default=None, doc='Observation description')
+    geoprivacy: str | None = field(
+        default=None, options=GEOPRIVACY_LEVELS, doc='Location privacy level'
+    )
     identifications_count: int = field(default=0, doc='Total number of identifications')
-    identifications_most_agree: bool = field(
+    identifications_most_agree: bool | None = field(
         default=None, doc='Indicates if most identifications agree with the community ID'
     )
-    identifications_most_disagree: bool = field(
+    identifications_most_disagree: bool | None = field(
         default=None, doc='Indicates if most identifications disagree with the community ID'
     )
-    identifications_some_agree: bool = field(
+    identifications_some_agree: bool | None = field(
         default=None, doc='Indicates if some identifications agree with the community ID'
     )
-    license_code: str = field(
+    license_code: str | None = field(
         default=None, converter=upper, options=ALL_LICENSES, doc='Creative Commons license code'
     )
-    location: Coordinates = coordinate_pair()
-    mappable: bool = field(default=None, doc='Indicates if the observation can be shown on a map')
-    num_identification_agreements: int = field(
+    location: tuple[float, float] | None = coordinate_pair()
+    mappable: bool | None = field(
+        default=None, doc='Indicates if the observation can be shown on a map'
+    )
+    num_identification_agreements: int | None = field(
         default=None, doc='Total identifications that agree with the community ID'
     )
-    num_identification_disagreements: int = field(
+    num_identification_disagreements: int | None = field(
         default=None, doc='Total identifications that disagree with the community ID'
     )
-    oauth_application_id: str = field(
+    oauth_application_id: str | None = field(
         default=None, doc='ID of the OAuth application used to create the observation, if any'
     )
-    obscured: bool = field(
+    obscured: bool | None = field(
         default=None,
         doc='Indicates if coordinates are obscured (showing a broad approximate location on the map)',
     )
-    observed_on: DateTime = datetime_field(doc='Date and time the organism was observed')
+    observed_on: datetime | None = datetime_field(doc='Date and time the organism was observed')
     outlinks: list[dict] = field(
         factory=list, doc='Linked observation pages on other sites (e.g., GBIF)'
     )
-    out_of_range: bool = field(
+    out_of_range: bool | None = field(
         default=None, doc='Indicates if the taxon is observed outside of its known range'
     )
-    owners_identification_from_vision: bool = field(
+    owners_identification_from_vision: bool | None = field(
         default=None, doc="Indicates if the owner's ID was selected from computer vision results"
     )
-    place_guess: str = field(default=None, doc='Place name determined from observation coordinates')
+    place_guess: str | None = field(
+        default=None, doc='Place name determined from observation coordinates'
+    )
     place_ids: list[int] = field(
         factory=list, doc='Place IDs associated with the observation coordinates'
     )
-    positional_accuracy: int = field(
+    positional_accuracy: int | None = field(
         default=None, doc='GPS accuracy in meters (real accuracy, if obscured)'
     )
     preferences: dict[str, Any] = field(
         factory=dict,
         doc='Any user observation preferences (related to community IDs, coordinate access, etc.)',
     )
-    private_location: Coordinates = coordinate_pair(
+    private_location: tuple[float, float] | None = coordinate_pair(
         doc=':fa:`lock` Private location in ``(latitude, longitude)`` decimal degrees'
     )
     private_place_ids: list[int] = field(
         factory=list, doc=':fa:`lock` Place IDs associated with the private observation coordinates'
     )
-    private_place_guess: str = field(
+    private_place_guess: str | None = field(
         default=None, doc=':fa:`lock` Place name determined from private observation coordinates'
     )
     project_ids: list[int] = field(factory=list, doc='All associated project IDs')
@@ -235,62 +247,72 @@ class Observation(BaseModel):
     project_ids_without_curator_id: list[int] = field(
         factory=list, doc='Project IDs without curator identification for this observation'
     )
-    public_positional_accuracy: int = field(
+    public_positional_accuracy: int | None = field(
         default=None, doc='GPS accuracy in meters (not accurate if obscured)'
     )
-    quality_grade: str = field(default=None, options=QUALITY_GRADES, doc='Quality grade')
+    quality_grade: str | None = field(default=None, options=QUALITY_GRADES, doc='Quality grade')
     reviewed_by: list[int] = field(
         factory=list, doc='IDs of users who have reviewed the observation'
     )
-    site_id: int = field(
+    site_id: int | None = field(
         default=None, doc='Site ID for iNaturalist network members, or ``1`` for inaturalist.org'
     )
-    species_guess: str = field(
+    species_guess: str | None = field(
         default=None, doc="Taxon name from observer's initial identification"
     )
     tags: list[str] = field(factory=list, doc='Arbitrary user tags added to the observation')
-    taxon_geoprivacy: str = field(default=None)
-    updated_at: DateTime = datetime_field(doc='Date and time the observation was last updated')
-    uri: str = field(default=None, doc='Link to observation details page')
-    viewer_trusted_by_observer: bool = field(
+    taxon_geoprivacy: str | None = field(default=None)
+    updated_at: datetime | None = datetime_field(
+        doc='Date and time the observation was last updated'
+    )
+    uri: str | None = field(default=None, doc='Link to observation details page')
+    viewer_trusted_by_observer: bool | None = field(
         default=None, doc='Observer trusts the authenticated user with access to hidden coordinates'
     )
 
     # Lazy-loaded model objects
-    annotations = LazyProperty(
+    annotations: LazyProperty[list[Annotation]] = LazyProperty(
         Annotation.from_json_list, type=list[Annotation], doc='Observation annotations'
     )
-    application = LazyProperty(
+    application: LazyProperty[Application] = LazyProperty(
         Application.from_json, type=Application, doc='Application that created the observation'
     )
-    comments = LazyProperty(Comment.from_json_list, type=list[Comment], doc='Observation comments')
-    faves = LazyProperty(
+    comments: LazyProperty[list[Comment]] = LazyProperty(
+        Comment.from_json_list, type=list[Comment], doc='Observation comments'
+    )
+    faves: LazyProperty[list[Fave]] = LazyProperty(
         Fave.from_json_list, type=list[Fave], doc='Users who have favorited the observation'
     )
-    flags = LazyProperty(Flag.from_json_list, type=list[Flag], doc='Observation flags')
-    identifications = LazyProperty(
+    flags: LazyProperty[list[Flag]] = LazyProperty(
+        Flag.from_json_list, type=list[Flag], doc='Observation flags'
+    )
+    identifications: LazyProperty[list[Identification]] = LazyProperty(
         Identification.from_json_list, type=list[Identification], doc='Observation identifications'
     )
-    ofvs = LazyProperty(
+    ofvs: LazyProperty[list[ObservationFieldValue]] = LazyProperty(
         ObservationFieldValue.from_json_list,
         type=list[ObservationFieldValue],
         doc='Observation field values',
     )
-    photos = LazyProperty(Photo.from_json_list, type=list[Photo], doc='Observation photos')
-    project_observations = LazyProperty(
+    photos: LazyProperty[list[Photo]] = LazyProperty(
+        Photo.from_json_list, type=list[Photo], doc='Observation photos'
+    )
+    project_observations: LazyProperty[list[ProjectObservation]] = LazyProperty(
         ProjectObservation.from_json_list,
         type=list[ProjectObservation],
         doc='Details on any projects that the observation has been added to',
     )
-    quality_metrics = LazyProperty(
+    quality_metrics: LazyProperty[list[QualityMetric]] = LazyProperty(
         QualityMetric.from_json_list,
         type=list[QualityMetric],
         doc='Data quality assessment metrics',
     )
-    sounds = LazyProperty(Sound.from_json_list, type=list[Sound], doc='Observation sound files')
-    taxon = LazyProperty(Taxon.from_json, type=Taxon, doc='Observation taxon')
-    user = LazyProperty(User.from_json, type=User, doc='Observer')
-    votes = LazyProperty(
+    sounds: LazyProperty[list[Sound]] = LazyProperty(
+        Sound.from_json_list, type=list[Sound], doc='Observation sound files'
+    )
+    taxon: LazyProperty[Taxon] = LazyProperty(Taxon.from_json, type=Taxon, doc='Observation taxon')
+    user: LazyProperty[User] = LazyProperty(User.from_json, type=User, doc='Observer')
+    votes: LazyProperty[list[Vote]] = LazyProperty(
         Vote.from_json_list, type=list[Vote], doc='Votes on data quality assessment metrics'
     )
 
@@ -312,7 +334,7 @@ class Observation(BaseModel):
     # observed_time_zone: str = field(default=None)
     # private_geojson: Dict = field(factory=dict)
     # spam: bool = field(default=None)
-    # time_observed_at: DateTime = datetime_attr
+    # time_observed_at: datetime | None = datetime_attr
     # time_zone_offset: str = field(default=None)
 
     # Attributes that will only be used during init and then omitted
@@ -398,7 +420,7 @@ class Observation(BaseModel):
             ident.taxon for ident in self.identifications if ident.taxon and ident.current
         ]
         ident_ids = chain.from_iterable([t.ancestor_ids + [t.id] for t in ident_taxa])
-        return list(set(ident_ids))
+        return list({taxon_id for taxon_id in ident_ids if taxon_id is not None})
 
     @property
     def place_str(self) -> str:
@@ -411,7 +433,7 @@ class Observation(BaseModel):
 
     @property
     def username(self) -> str:
-        return self.user.login if self.user else 'unknown user'
+        return self.user.login or 'unknown user'
 
     @property
     def _row(self) -> TableRow:
@@ -473,9 +495,11 @@ class HistogramBin(BaseModel):
     The main purpose of this class is for terminal formatting with :py:func:`.pprint`.
     """
 
-    label: DateOrInt = field(default=None, doc='Bin label; type depends on interval')
+    label: DateOrInt | None = field(default=None, doc='Bin label; type depends on interval')
     count: int = field(default=0, doc='Number of observations in this bin')
-    interval: str = field(default=None, doc=f'Histogram interval; one of: {HISTOGRAM_INTERVALS}')
+    interval: str | None = field(
+        default=None, doc=f'Histogram interval; one of: {HISTOGRAM_INTERVALS}'
+    )
     max_count: int = field(
         default=0, repr=False, doc='Max count across all bins; used for normalization'
     )
@@ -536,12 +560,12 @@ class Histogram(BaseModelCollection[HistogramBin]):
             {'label': k, 'count': v, 'interval': interval, 'max_count': max_count}
             for k, v in hist_dict.items()
         ]
-        return cls(data=bins)  # type: ignore [call-arg]
+        return cls(data=bins)  # ty: ignore[invalid-argument-type]  # Converted by field converter
 
     @property
     def raw(self) -> HistogramResponse:
         """Histogram data as a simple dict of ``{bin: count}``"""
-        return {b.label: b.count for b in self.data}
+        return {b.label: b.count for b in self.data if b.label is not None}
 
     @property
     def _str_attrs(self) -> list[str]:
@@ -549,4 +573,4 @@ class Histogram(BaseModelCollection[HistogramBin]):
 
 
 # Fix __init__ and class docstring
-Observation = extend_init_signature(Observation.__attrs_init__)(Observation)  # type: ignore
+Observation = extend_init_signature(Observation.__attrs_init__)(Observation)
