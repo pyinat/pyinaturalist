@@ -9,7 +9,6 @@ from pyinaturalist.client.client import iNatClient
 __all__ = [
     'AutocompletePaginator',
     'ClientSession',
-    'FileLockSQLiteBucket',
     'IDPaginator',
     'IDRangePaginator',
     'JsonPaginator',

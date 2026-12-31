@@ -130,7 +130,7 @@ In addition, checking attributes on nested objects will not raise `AttributeErro
 * Update to pyrate-limiter v4. See its [changelog](https://github.com/vutran1710/PyrateLimiter/blob/master/CHANGELOG.md) for breaking changes, if you are using its features directly. Changes in pyinaturalist:
   * Remove `ClientSession` argument `lock_path`; lockfile will be placed in the same directory as `ratelimit_path` (defaults to platform-specific user data dir).
   * Remove `ClientSession` argument `max_delay` (removed upstream)
-  * Deprecate `FileLockSQLiteBucket` in favor of `use_file_lock` (but still available for backwards-compatibility)
+  * Remove `FileLockSQLiteBucket`; use `ClientSession(use_file_lock=True)` instead
 * Drop support for python 3.8 and 3.9 (removed upstream)
 * Remove `pyinaturalist.rest_api` and `pyinaturalist.node_api` modules (deprecated in 0.14)
 * Remove `get_observation` (deprecated in 0.18 and replaced by `get_observations` and `get_observations_by_id`)

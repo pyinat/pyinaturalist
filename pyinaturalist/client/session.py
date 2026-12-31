@@ -140,7 +140,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
         bucket_kwargs.setdefault('create_new_table', True)
         if ratelimit_path:
             bucket_kwargs['db_path'] = str(ratelimit_path)
-        if bucket_class is FileLockSQLiteBucket or use_file_lock:
+        if use_file_lock:
             bucket_class = SQLiteBucket
             bucket_kwargs['use_file_lock'] = True
 
@@ -476,17 +476,6 @@ class RequestTimeout(Timeout):
         request_timeout = write_timeout if is_write else read_timeout
         connect_timeout = request_timeout if is_write else CONNECT_TIMEOUT
         super().__init__(connect=connect_timeout, read=request_timeout)
-
-
-class FileLockSQLiteBucket(SQLiteBucket):
-    """Bucket backed by a SQLite database and file lock.
-
-    .. deprecated::
-        Use ``ClientSession(use_file_lock=True)`` instead.
-        This class is kept for backwards-compatibility.
-    """
-
-    pass
 
 
 def delete(url: str, session: ClientSession | None = None, **kwargs) -> Response:

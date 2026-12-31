@@ -12,7 +12,6 @@ from urllib3.exceptions import MaxRetryError
 from pyinaturalist.client.session import (
     CACHE_FILE,
     ClientSession,
-    FileLockSQLiteBucket,
     MockResponse,
     RequestTimeout,
     clear_cache,
@@ -376,10 +375,7 @@ def test_clear_cache():
 @patch('pyinaturalist.client.session.format_response')
 @patch.object(Session, 'send')
 def test_filelock(mock_send, mock_format, tmp_path):
-    str(tmp_path / 'test.lock')
-    session = ClientSession(
-        bucket_class=FileLockSQLiteBucket,
-    )
+    session = ClientSession(ratelimit_path=tmp_path / 'ratelimit.db', use_file_lock=True)
     # Send a request to initialize ratelimiter bucket(s)
     request = Request(method='GET', url='http://example.com').prepare()
     session.send(request)
