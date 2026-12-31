@@ -375,9 +375,8 @@ class ObservationController(BaseController):
         * :fa:`lock` :ref:`Requires authentication <auth>`
         * API reference: :v1:`DELETE /observations/{id} <Observations/delete_observations_id>`
 
-
         Example:
-            >>> delete_observation(17932425, token)
+            >>> client.observations.delete(17932425)
 
         Args:
             observation_ids: One or more observation IDs

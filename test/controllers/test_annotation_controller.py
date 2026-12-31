@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 
 from pyinaturalist.client import iNatClient
@@ -67,7 +69,8 @@ def test_lookup__doesnt_exist(requests_mock):
     assert annotations[1].term == '999'  # Unable to look up; use ID as placeholder
 
 
-def test_create(requests_mock):
+@patch('pyinaturalist.client.client.get_access_token', return_value='token')
+def test_create(get_access_token, requests_mock):
     requests_mock.post(
         f'{API_V2}/annotations',
         json={'results': [j_annotation_1]},
@@ -83,13 +86,15 @@ def test_create(requests_mock):
     assert isinstance(result, Annotation)
 
     request = requests_mock.request_history[0]
+    assert request.headers['Authorization'] == 'Bearer token'
     assert request.qs['controlled_attribute_id'] == ['12']
     assert request.qs['controlled_value_id'] == ['13']
     assert request.qs['resource_id'] == ['164609837']
     assert request.qs['resource_type'] == ['observation']
 
 
-def test_create__by_label(requests_mock):
+@patch('pyinaturalist.client.client.get_access_token', return_value='token')
+def test_create__by_label(get_access_token, requests_mock):
     requests_mock.get(
         f'{API_V1}/controlled_terms',
         json=SAMPLE_DATA['get_controlled_terms'],
@@ -149,8 +154,21 @@ def test_create__invalid_value_for_term(requests_mock):
         )
 
 
-def test_delete(requests_mock):
+@patch('pyinaturalist.client.client.get_access_token', return_value='token')
+def test_create__dry_run(get_access_token, requests_mock):
+    client = iNatClient(dry_run=True)
+    result = client.annotations.create(
+        164609837,
+        controlled_attribute_id=12,
+        controlled_value_id=13,
+    )
+    assert isinstance(result, Annotation)
+    assert not requests_mock.called
+
+
+@patch('pyinaturalist.client.client.get_access_token', return_value='token')
+def test_delete(get_access_token, requests_mock):
     uuid = 'aad8ce8d-ed0a-4099-b21b-b03b9f51cad9'
     requests_mock.delete(f'{API_V2}/annotations/{uuid}', status_code=200)
     iNatClient().annotations.delete(uuid)
-    assert requests_mock.called
+    assert requests_mock.last_request.headers['Authorization'] == 'Bearer token'

@@ -40,7 +40,7 @@ class AnnotationController(BaseController):
              ...
 
         """
-        response = get_controlled_terms(**params)
+        response = self.client.request(get_controlled_terms, **params)
         return ControlledTerm.from_json_list(response['results'])
 
     def for_taxon(self, taxon_id: int, **params) -> list[ControlledTerm]:
@@ -59,7 +59,7 @@ class AnnotationController(BaseController):
         Raises:
             :py:exc:`.TaxonNotFound`: If an invalid ``taxon_id`` is specified
         """
-        response = get_controlled_terms_for_taxon(taxon_id, **params)
+        response = self.client.request(get_controlled_terms_for_taxon, taxon_id, **params)
         return ControlledTerm.from_json_list(response['results'])
 
     def lookup(self, annotations: list[Annotation]) -> list[Annotation]:
@@ -123,6 +123,11 @@ class AnnotationController(BaseController):
     ) -> Annotation:
         """Create a new annotation on an observation.
 
+        .. rubric:: Notes
+
+        * :fa:`lock` :ref:`Requires authentication <auth>`
+        * API reference: :v2:`POST /annotations <Annotations/post_annotations>`
+
         Args:
             resource_id: Observation ID or UUID
             controlled_attribute_id: Annotation attribute ID
@@ -154,18 +159,27 @@ class AnnotationController(BaseController):
             value,
         )
 
-        response = post(
+        response = self.client.request(
+            post,
             f'{API_V2}/annotations',
+            auth=True,
             controlled_attribute_id=controlled_attribute_id,
             controlled_value_id=controlled_value_id,
             resource_id=resource_id,
             resource_type=resource_type,
             **params,
         )
-        return Annotation.from_json(response.json()['results'][0])
+        # Results will be empty in dry-run mode
+        results = response.json()['results']
+        return Annotation.from_json(results[0] if results else {})
 
     def delete(self, uuid: str, **params):
         """Delete an annotation
+
+        .. rubric:: Notes
+
+        * :fa:`lock` :ref:`Requires authentication <auth>`
+        * API reference: :v2:`DELETE /annotations/{uuid} <Annotations/delete_annotations_uuid>`
 
         Args:
             uuid: Annotation UUID
@@ -173,4 +187,4 @@ class AnnotationController(BaseController):
         Returns:
             Nothing; success means the item has been deleted
         """
-        delete(f'{API_V2}/annotations/{uuid}', **params)
+        self.client.request(delete, f'{API_V2}/annotations/{uuid}', auth=True, **params)

@@ -16,7 +16,7 @@ class PlaceController(BaseController):
             >>> client.places(67591)
 
         Args:
-            place_ids: A single place ID
+            place_id: A single place ID
         """
         return self.from_ids(place_id, **kwargs).one()
 

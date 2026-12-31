@@ -42,7 +42,8 @@ class SearchController(BaseController):
         Returns:
             Response dict containing search results
         """
-        response = search(
+        response = self.client.request(
+            search,
             q,
             sources=sources,
             place_id=place_id,
