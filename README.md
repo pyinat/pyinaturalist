@@ -190,8 +190,7 @@ new_obs = client.observations.create(
 We can then [update the observation](https://pyinaturalist.readthedocs.io/en/stable/modules/pyinaturalist.controllers.ObservationController.html#pyinaturalist.controllers.ObservationController.update) information, photos, or sounds:
 ```python
 client.observations.update(
-    new_obs.id,  # Use the observation ID from the result above
-    access_token=token,
+    observation_id=new_obs.id,  # Use the observation ID from the result above
     description='updated description !',
     photos='~/observations/wasp_nest.jpg',
     sounds='~/observations/wasp_nest.mp3',

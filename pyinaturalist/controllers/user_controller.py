@@ -31,11 +31,11 @@ class UserController(BaseController):
         Example:
             Get a user by ID:
 
-            >>> user = client.users.from_id(1).one()
+            >>> user = client.users.from_ids(1).one()
 
             Get multiple users by ID:
 
-            >>> users = client.users.from_id([1,2]).all()
+            >>> users = client.users.from_ids([1, 2]).all()
 
         Args:
             user_ids: One or more user IDs

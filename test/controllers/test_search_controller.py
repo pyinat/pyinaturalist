@@ -44,3 +44,16 @@ def test_search(requests_mock):
     assert isinstance(user_result.record, User)
     assert isinstance(user_result.record.created_at, datetime)
     assert user_result.record_name == 'odonatanb'
+
+
+def test_search__default_params(requests_mock):
+    requests_mock.get(
+        f'{API_V1}/search',
+        json=SAMPLE_DATA['get_search'],
+        status_code=200,
+    )
+
+    client = iNatClient(default_params={'locale': 'es', 'preferred_place_id': 1})
+    client.search('odonat')
+    assert requests_mock.last_request.qs['locale'] == ['es']
+    assert requests_mock.last_request.qs['preferred_place_id'] == ['1']

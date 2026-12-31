@@ -45,7 +45,7 @@ class ProjectController(BaseController):
         * All fields are returned by default; use ``fields`` to request a subset
 
         Example:
-            >>> client.projects.from_id([1234, 5678])
+            >>> client.projects.from_ids([1234, 5678]).all()
 
         Args:
             project_ids: One or more numeric project IDs
@@ -162,7 +162,7 @@ class ProjectController(BaseController):
         .. rubric:: Notes
 
         * :fa:`lock` :ref:`Requires authentication <auth>`
-        * Undocumented endpoint; may be subject to braking changes in the future
+        * Undocumented endpoint; may be subject to breaking changes in the future
         * ``admin_attributes`` and ``project_observation_rules_attributes`` each accept a list of dicts
           in the formats shown below. These can be obtained from :py:func:`get_projects`, modified, and
           then passed to this function::
@@ -183,7 +183,6 @@ class ProjectController(BaseController):
             ...     title='Test Project',
             ...     description='This is a test project',
             ...     prefers_rule_native=True,
-            ...     access_token=access_token,
             ... )
         """
         response = self.client.request(update_project, project_id, auth=True, **params)

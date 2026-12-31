@@ -60,11 +60,11 @@ def delete_observation_field(observation_field_value_id: int | str, **params) ->
 
     Example:
         >>> # Observation field value IDs can be found on observation records:
-        >>> response = get_observation(70963477)
-        >>> ofv_ids = [ofv['id'] for ofv in response['ofvs']]
+        >>> response = get_observations_by_id(70963477)
+        >>> ofv_ids = [ofv['id'] for ofv in response['results'][0]['ofvs']]
 
         >>> for ofv_id in ofv_ids:
-        ...     delete_observation_field(ofv_id)
+        ...     delete_observation_field(ofv_id, access_token=token)
 
 
     Args:

@@ -36,7 +36,7 @@ class TaxonController(BaseController):
         * API reference: :v1:`GET /taxa/{id} <Taxa/get_taxa_id>`
 
         Example:
-            >>> client.get_taxa_by_id([3, 343248])
+            >>> client.taxa.from_ids([3, 343248]).all()
 
         Args:
             taxon_ids: One or more taxon IDs
