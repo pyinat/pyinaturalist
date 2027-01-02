@@ -129,7 +129,7 @@ class ClientSession(CacheMixin, LimiterMixin, Session):
                 and/or :py:class:`~requests_ratelimiter.requests_ratelimiter.LimiterSession`
         """
         # Extend default URL expiration patterns with user-provided ones, if any
-        url_patterns = CACHE_EXPIRATION
+        url_patterns = CACHE_EXPIRATION.copy()
         if urls_expire_after:
             url_patterns.update(urls_expire_after)
         self.read_timeout = timeout
